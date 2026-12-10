@@ -305,13 +305,14 @@ function setMode(mode, { silent = false, instant = false } = {}) {
   if (mode !== 'tree' && mode !== 'float') return;
   const changed = scene.mode !== mode;
   scene.mode = mode;
-  if (instant) scene.floatT = mode === 'float' ? 1 : 0;
+  if (instant || reducedMotion) scene.snapMode();
+  else if (changed) scene.startMorph();
   updateModeUI();
   settings.mode = mode;
   saveSettings();
   if (changed && !silent) {
     scene.lastInteract = scene.t;
-    scene.burst(scene.w / 2, scene.h * 0.46, 44);
+    scene.burst(scene.w / 2, scene.h * 0.46, 26);
     toast(mode === 'float' ? '星光漂浮 · 让心愿慢慢升起' : '圣诞树 · 璀璨如初');
   }
 }

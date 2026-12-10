@@ -12,6 +12,14 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 
+const easeInOutCubic = (t) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
 /** 圆角矩形路径（不依赖 ctx.roundRect，兼容性更稳） */
 function rrPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -110,6 +118,12 @@ export class Scene {
     this.mode = DEFAULTS.mode;
     this.floatT = 0; // 0 = 圣诞树，1 = 星光漂浮
     this.treeAlpha = 1;
+    this.floatAlpha = 0;
+    /* 模式切换形变：树散成星光 / 星光聚成树 */
+    this.morph = null;
+    this.morphActive = false;
+    this.morphParticles = null;
+    this.scatter = 0;
     this.counts = {
       particles: DEFAULTS.particles,
       gifts: DEFAULTS.gifts,
@@ -460,7 +474,7 @@ export class Scene {
     }
     list.sort((m, n) => n.p.z - m.p.z);
     const glow = this.glow(pal.garland[0]);
-    const alpha = mode === 'float' ? clamp(this.floatT, 0, 1) : 1;
+    const alpha = mode === 'float' ? this.floatAlpha : this.treeAlpha;
     if (alpha <= 0.01) return;
     for (const { c, p, front } of list) {
       this.drawPhotoCard(c, p, pal, bright, alpha, glow, front);
@@ -705,19 +719,223 @@ export class Scene {
     if (partial.particles !== undefined) this.buildParticles();
   }
 
+  /* ------------------------------------------------------------ 模式形变 */
+
+  /** 开始一次模式切换：树散成星光，或星光聚成树 */
+  startMorph() {
+    const to = this.mode === 'float' ? 1 : 0;
+    const from = this.floatT;
+    if (Math.abs(to - from) < 0.002) {
+      this.floatT = to;
+      this.scatter = 0;
+      this.morphActive = false;
+      this.morph = null;
+      this.morphParticles = null;
+      this.updateModeAlphas();
+      return;
+    }
+    this.morph = {
+      from,
+      to,
+      dir: to > from ? 1 : -1,
+      t: 0,
+      dur: to > from ? 1.35 : 1.45,
+    };
+    this.morphActive = true;
+    this.buildMorphParticles();
+    this.updateModeAlphas();
+  }
+
+  /** 直接落到目标模式（首屏 / URL 参数用），不播放过渡 */
+  snapMode() {
+    this.floatT = this.mode === 'float' ? 1 : 0;
+    this.morph = null;
+    this.morphActive = false;
+    this.morphParticles = null;
+    this.scatter = 0;
+    this.updateModeAlphas();
+  }
+
+  /** 树 / 星海各自的透明度曲线：散开时星海晚一点亮，聚拢时树晚一点亮 */
+  updateModeAlphas() {
+    const t = clamp(this.floatT, 0, 1);
+    if (this.mode === 'float') {
+      /* 散开：灯点先飞出去，树身随后快速淡去，星海逐渐亮起 */
+      this.treeAlpha = 1 - smoothstep(0.06, 0.5, t);
+      this.floatAlpha = smoothstep(0.12, 0.8, t);
+    } else {
+      /* 聚拢：星海先淡出，树随着光点落位逐渐显形 */
+      this.treeAlpha = 1 - smoothstep(0.05, 0.56, t);
+      this.floatAlpha = smoothstep(0.3, 0.93, t);
+    }
+  }
+
+  /** 收集树上的光点，给每个光点安排一个向外飞散的目的地 */
+  buildMorphParticles() {
+    const list = [];
+    const add = (x, y, z, r, ci, delay) => {
+      const a = Math.atan2(z, x) + rnd(-0.55, 0.55);
+      const dist = rnd(430, 880);
+      list.push({
+        ax: x,
+        ay: y,
+        az: z,
+        bx: Math.cos(a) * dist,
+        by: y * 0.42 + rnd(-190, 260),
+        bz: Math.sin(a) * dist,
+        r,
+        ci,
+        delay,
+      });
+    };
+
+    const beadStride = Math.max(1, Math.floor(this.beads.length / 150));
+    for (let i = 0; i < this.beads.length; i += beadStride) {
+      const b = this.beads[i];
+      add(b.x, b.y, b.z, b.r, b.ci, rnd(0, 0.16));
+    }
+    for (const o of this.ornaments) {
+      add(o.x, o.y, o.z, o.size * 0.5, 4 + (o.ci % 2), rnd(0, 0.2));
+    }
+    const fairyStride = Math.max(1, Math.floor(this.fairy.length / 56));
+    for (let i = 0; i < this.fairy.length; i += fairyStride) {
+      const f = this.fairy[i];
+      add(f.x, f.y, f.z, f.r, f.ci, rnd(0, 0.22));
+    }
+    /* 少量针叶碎屑，散开时带出一点树的体积 */
+    const needles = this.needleGroups[3] || [];
+    const nStride = Math.max(1, Math.floor(needles.length / 42));
+    for (let i = 0; i < needles.length; i += nStride) {
+      const n = needles[i];
+      add(n.x, n.y, n.z, n.r * 0.85, 6, rnd(0.04, 0.26));
+    }
+    if (list.length > 340) list.length = 340;
+    this.morphParticles = list;
+  }
+
+  /** 绘制形变中的光点、中心闪光与冲击环 */
+  drawMorph(pal, bright) {
+    if (!this.morphActive || !this.morph || !this.morphParticles) return;
+    const ctx = this.ctx;
+    const m = this.morph;
+    const p = clamp(m.t / m.dur, 0, 1);
+    const dir = m.dir;
+    const sprites = [
+      this.glow(pal.garland[0]),
+      this.glow(pal.garland[1]),
+      this.glow(pal.garland[2]),
+      this.glow(pal.garland[3]),
+      this.glow(pal.orn[0]),
+      this.glow(pal.orn[1] || pal.garland[1]),
+      this.glow(pal.foliage[2]),
+    ];
+
+    const core = this.project(0, TREE.baseY + TREE.height * 0.46, 0);
+    const flash = Math.sin(Math.PI * p);
+    ctx.globalCompositeOperation = 'lighter';
+
+    /* 中心闪光 */
+    ctx.globalAlpha = 0.16 * flash;
+    const flashSize = Math.max(this.w, this.h) * 0.7;
+    ctx.drawImage(
+      this.glow(pal.garland[0]),
+      core.x - flashSize / 2,
+      core.y - flashSize / 2,
+      flashSize,
+      flashSize
+    );
+
+    /* 冲击环：散开时向外推，聚拢时向内收 */
+    const maxR = Math.max(this.w, this.h) * 0.62;
+    const ringR = dir > 0 ? 40 + p * maxR : 40 + (1 - p) * maxR;
+    ctx.globalAlpha = 0.34 * flash;
+    ctx.strokeStyle = rgba(pal.star, 0.6);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, ringR, 0, TAU);
+    ctx.stroke();
+
+    const swirl = Math.sin(Math.PI * p) * 0.6 * dir;
+    const cs = Math.cos(swirl);
+    const sn = Math.sin(swirl);
+
+    for (const pt of this.morphParticles) {
+      const q = clamp((p - pt.delay) / Math.max(0.001, 1 - pt.delay), 0, 1);
+      if (q <= 0.002 || q >= 0.999) continue;
+      const e = easeOutCubic(q);
+      let x;
+      let y;
+      let z;
+      if (dir > 0) {
+        x = pt.ax + (pt.bx - pt.ax) * e;
+        y = pt.ay + (pt.by - pt.ay) * e;
+        z = pt.az + (pt.bz - pt.az) * e;
+      } else {
+        x = pt.bx + (pt.ax - pt.bx) * e;
+        y = pt.by + (pt.ay - pt.by) * e;
+        z = pt.bz + (pt.az - pt.bz) * e;
+      }
+      const proj = this.project(x * cs - z * sn, y, x * sn + z * cs);
+      if (proj.x < -60 || proj.x > this.w + 60 || proj.y < -60 || proj.y > this.h + 60) continue;
+
+      const a = smoothstep(0, 0.06, q) * (1 - smoothstep(0.72, 1, q));
+      if (a <= 0.01) continue;
+      const sprite = sprites[pt.ci % sprites.length];
+      const size = Math.max(2, pt.r * proj.s * 8 * (1 - 0.35 * e));
+      ctx.globalAlpha = Math.min(0.95, a * bright);
+      ctx.drawImage(sprite, proj.x - size / 2, proj.y - size / 2, size, size);
+
+      /* 拖尾 */
+      if (q > 0.1) {
+        const e2 = easeOutCubic(Math.max(0, q - 0.11));
+        let x2;
+        let y2;
+        let z2;
+        if (dir > 0) {
+          x2 = pt.ax + (pt.bx - pt.ax) * e2;
+          y2 = pt.ay + (pt.by - pt.ay) * e2;
+          z2 = pt.az + (pt.bz - pt.az) * e2;
+        } else {
+          x2 = pt.bx + (pt.ax - pt.bx) * e2;
+          y2 = pt.by + (pt.ay - pt.by) * e2;
+          z2 = pt.bz + (pt.az - pt.bz) * e2;
+        }
+        const p2 = this.project(x2 * cs - z2 * sn, y2, x2 * sn + z2 * cs);
+        const s2 = size * 0.62;
+        ctx.globalAlpha = Math.min(0.5, a * 0.4 * bright);
+        ctx.drawImage(sprite, p2.x - s2 / 2, p2.y - s2 / 2, s2, s2);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /* ------------------------------------------------------------ 更新 */
 
   update(dt) {
     dt = Math.min(dt, 0.05);
     this.t += dt;
 
-    /* 模式切换淡入淡出 */
+    /* 模式切换：树向四周散开 / 星光向中心聚拢 */
     const target = this.mode === 'float' ? 1 : 0;
-    if (this.floatT !== target) {
-      this.floatT += (target - this.floatT) * Math.min(1, dt * 3.4);
-      if (Math.abs(target - this.floatT) < 0.003) this.floatT = target;
+    if (this.morphActive && this.morph) {
+      const m = this.morph;
+      m.t += dt;
+      const p = clamp(m.t / m.dur, 0, 1);
+      this.floatT = m.from + (m.to - m.from) * easeInOutCubic(p);
+      this.scatter =
+        m.dir > 0 ? smoothstep(0.02, 0.72, p) : 1 - smoothstep(0.28, 0.97, p);
+      if (p >= 1) {
+        this.floatT = m.to;
+        this.scatter = 0;
+        this.morphActive = false;
+        this.morph = null;
+        this.morphParticles = null;
+      }
+    } else if (this.floatT !== target) {
+      this.floatT = target;
+      this.scatter = 0;
     }
-    this.treeAlpha = 1 - this.floatT;
+    this.updateModeAlphas();
 
     /* 回忆画框缓慢环绕树身 */
     if (this.memoriesOn && this.photoCards.length) {
@@ -922,9 +1140,15 @@ export class Scene {
 
       /* 树后的彩球 / 礼盒 / 丝带 */
       ctx.globalCompositeOperation = 'source-over';
+      const oK = 1 + this.scatter * 2.9;
+      const oVy = 1 + this.scatter * 0.95;
       const back = [];
       for (const o of this.ornaments) {
-        const p = this.project(o.x, o.y, o.z);
+        const p = this.project(
+          o.x * oK,
+          TREE.baseY + (o.y - TREE.baseY) * oVy,
+          o.z * oK
+        );
         if (p.z < 0 && o.t <= reveal + 0.05) back.push({ p, kind: 0, o });
       }
       for (const g of this.gifts) {
@@ -943,7 +1167,11 @@ export class Scene {
       ctx.globalCompositeOperation = 'source-over';
       const front = [];
       for (const o of this.ornaments) {
-        const p = this.project(o.x, o.y, o.z);
+        const p = this.project(
+          o.x * oK,
+          TREE.baseY + (o.y - TREE.baseY) * oVy,
+          o.z * oK
+        );
         if (p.z >= 0 && o.t <= reveal + 0.05) front.push({ p, kind: 0, o });
       }
       for (const g of this.gifts) {
@@ -958,13 +1186,16 @@ export class Scene {
     }
 
     /* 星光漂浮 */
-    if (this.floatT > 0.01) this.drawFloat(pal, this.floatT);
+    if (this.floatAlpha > 0.01) this.drawFloat(pal, this.floatAlpha);
 
     /* 树前的回忆画框 / 漂浮模式下的回忆星环 */
     if (this.memoriesOn) {
-      if (treeA > 0.01) this.drawPhotos(pal, this.bright, 'front');
-      if (this.floatT > 0.01) this.drawPhotos(pal, this.bright, 'float');
+      if (this.treeAlpha > 0.01) this.drawPhotos(pal, this.bright, 'front');
+      if (this.floatAlpha > 0.01) this.drawPhotos(pal, this.bright, 'float');
     }
+
+    /* 树散成星光 / 星光聚成树 的形变粒子 */
+    this.drawMorph(pal, this.bright);
 
     /* 雪（树前） */
     if (this.snowOn) this.drawSnow(pal, true, this.bright);
@@ -1174,11 +1405,13 @@ export class Scene {
 
   drawLights(ctx, pal, reveal, bright) {
     ctx.globalCompositeOperation = 'lighter';
+    const sc = this.scatter;
+    const spread = 1 - sc * 0.92;
 
-    /* 灯线 */
+    /* 灯线（散开时逐渐淡出，避免拉出奇怪的网格） */
     ctx.lineCap = 'round';
     for (const pts of this.strands) {
-      ctx.globalAlpha = 0.07 * bright;
+      ctx.globalAlpha = 0.07 * bright * spread;
       ctx.strokeStyle = rgba(pal.garland[0]);
       ctx.lineWidth = 1.1;
       ctx.beginPath();
@@ -1197,16 +1430,18 @@ export class Scene {
       ctx.stroke();
     }
 
-    /* 灯珠 */
+    /* 灯珠：scatter 会把它们沿树身向外推开 */
     const sprites = pal.garland.map((c) => this.glow(c));
     const whiteSprite = this.glow([255, 248, 232]);
+    const k = 1 + sc * 2.9;
+    const vy = 1 + sc * 0.95;
     for (const b of this.beads) {
       if (b.t > reveal) continue;
-      const p = this.project(b.x, b.y, b.z);
+      const p = this.project(b.x * k, TREE.baseY + (b.y - TREE.baseY) * vy, b.z * k);
       const tw = 0.55 + 0.45 * Math.sin(this.t * 2.1 + b.ph);
       const wave = 0.5 + 0.5 * Math.sin(this.t * 2.2 - b.t * 11 + b.ph * 0.15);
       const size = Math.max(3, b.r * p.s * 7.8);
-      const alpha = (0.24 + 0.46 * tw) * bright * (0.76 + 0.34 * wave);
+      const alpha = (0.24 + 0.46 * tw) * bright * (0.76 + 0.34 * wave) * spread;
       ctx.globalAlpha = alpha;
       const sprite = sprites[b.ci];
       ctx.drawImage(sprite, p.x - size / 2, p.y - size / 2, size, size);
@@ -1220,10 +1455,10 @@ export class Scene {
     /* 散落的小彩灯 */
     for (const b of this.fairy) {
       if (b.t > reveal) continue;
-      const p = this.project(b.x, b.y, b.z);
+      const p = this.project(b.x * k, TREE.baseY + (b.y - TREE.baseY) * vy, b.z * k);
       const tw = 0.5 + 0.5 * Math.sin(this.t * b.sp + b.ph);
       const size = Math.max(2.4, b.r * p.s * 6.4);
-      ctx.globalAlpha = (0.2 + 0.4 * tw) * bright;
+      ctx.globalAlpha = (0.2 + 0.4 * tw) * bright * spread;
       ctx.drawImage(sprites[b.ci], p.x - size / 2, p.y - size / 2, size, size);
     }
 
@@ -1235,16 +1470,19 @@ export class Scene {
   }
 
   drawStar(ctx, pal, bright, pop) {
-    const p = this.project(0, TREE.topY + 34, 0);
+    const sc = this.scatter;
+    const fade = 1 - sc * 0.9;
+    if (fade <= 0.01) return;
+    const p = this.project(0, TREE.topY + 34 + sc * 300, 0);
     const s = p.s;
     const R = 30 * s * (0.9 + 0.1 * Math.sin(this.t * 1.7)) * (0.6 + 0.4 * pop);
     const col = pal.star;
 
     /* 光晕 */
     const glowSize = R * 6.4;
-    ctx.globalAlpha = 0.62 * bright;
+    ctx.globalAlpha = 0.62 * bright * fade;
     ctx.drawImage(this.glow(col), p.x - glowSize / 2, p.y - glowSize / 2, glowSize, glowSize);
-    ctx.globalAlpha = 0.3 * bright;
+    ctx.globalAlpha = 0.3 * bright * fade;
     const inner = R * 2.6;
     ctx.drawImage(this.glow(lighten(col, 0.5)), p.x - inner / 2, p.y - inner / 2, inner, inner);
 
@@ -1257,7 +1495,7 @@ export class Scene {
       const a = (i / 8) * TAU;
       const len = R * (i % 2 === 0 ? 3.4 : 2.1);
       const g = ctx.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
-      g.addColorStop(0, rgba(col, 0.5 * bright));
+      g.addColorStop(0, rgba(col, 0.5 * bright * fade));
       g.addColorStop(1, rgba(col, 0));
       ctx.strokeStyle = g;
       ctx.lineWidth = i % 2 === 0 ? 1.8 : 1;
@@ -1286,7 +1524,7 @@ export class Scene {
     grad.addColorStop(0, rgba([255, 255, 255], 1));
     grad.addColorStop(0.45, rgba(lighten(col, 0.35), 1));
     grad.addColorStop(1, rgba(col, 0.95));
-    ctx.globalAlpha = bright;
+    ctx.globalAlpha = bright * fade;
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.restore();
