@@ -2,9 +2,9 @@
  * app.js — 交互、展示模式、主题与自定义配色、回忆相册、音乐、倒计时与渲染循环
  */
 
-import { Scene, DEFAULTS, COUNT_RANGE } from './scene.js';
-import { Music } from './audio.js';
-import { Album } from './album.js';
+import { Scene, DEFAULTS, COUNT_RANGE } from './scene.js?v=20261210b';
+import { Music } from './audio.js?v=20261210b';
+import { Album } from './album.js?v=20261210b';
 import { THEMES, buildPalette, lerpPalette, applyOverrides, themeColors } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -305,8 +305,8 @@ function setMode(mode, { silent = false, instant = false } = {}) {
   if (mode !== 'tree' && mode !== 'float') return;
   const changed = scene.mode !== mode;
   scene.mode = mode;
-  if (instant || reducedMotion) scene.snapMode();
-  else if (changed) scene.startMorph();
+  if (instant) scene.snapMode();
+  else if (changed) scene.startMorph({ reduced: reducedMotion });
   updateModeUI();
   settings.mode = mode;
   saveSettings();
@@ -534,8 +534,7 @@ function armHold() {
     holdPreview = true;
     holdBaseMode = scene.mode;
     scene.mode = scene.mode === 'float' ? 'tree' : 'float';
-    if (reducedMotion) scene.snapMode();
-    else scene.startMorph();
+    scene.startMorph({ reduced: reducedMotion });
     updateModeUI();
     if (scene.sparkleOn) scene.burst(scene.w / 2, scene.h * 0.46, 22);
     if (!holdHintShown) {
@@ -553,8 +552,7 @@ function releaseHold() {
   if (!holdPreview) return;
   holdPreview = false;
   scene.mode = holdBaseMode;
-  if (reducedMotion) scene.snapMode();
-  else scene.startMorph();
+  scene.startMorph({ reduced: reducedMotion });
   updateModeUI();
 }
 

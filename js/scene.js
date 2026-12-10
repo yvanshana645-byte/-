@@ -722,7 +722,7 @@ export class Scene {
   /* ------------------------------------------------------------ 模式形变 */
 
   /** 开始一次模式切换：树散成星光，或星光聚成树 */
-  startMorph() {
+  startMorph({ reduced = false } = {}) {
     const to = this.mode === 'float' ? 1 : 0;
     const from = this.floatT;
     if (Math.abs(to - from) < 0.002) {
@@ -739,7 +739,8 @@ export class Scene {
       to,
       dir: to > from ? 1 : -1,
       t: 0,
-      dur: to > from ? 1.35 : 1.45,
+      /* 系统开启「减少动态效果」时仍保留动画，只是时长更短 */
+      dur: reduced ? 1 : to > from ? 1.35 : 1.45,
     };
     this.morphActive = true;
     this.buildMorphParticles();
