@@ -518,31 +518,67 @@ let lastX = 0;
 let lastY = 0;
 let moved = 0;
 let pinchDist = 0;
-let held = false;
-let heldAt = 0;
-let lastPointer = { x: 0, y: 0 };
+
+/* 按住 → 散开到星光；松开 → 收拢回原模式 */
+const HOLD_MS = 190;
+let holdTimer = 0;
+let holdPreview = false;
+let holdBaseMode = 'tree';
+let holdHintShown = false;
+
+function armHold() {
+  clearTimeout(holdTimer);
+  holdTimer = window.setTimeout(() => {
+    holdTimer = 0;
+    if (!entered || holdPreview || pointers.size !== 1 || moved > 14) return;
+    holdPreview = true;
+    holdBaseMode = scene.mode;
+    scene.mode = scene.mode === 'float' ? 'tree' : 'float';
+    if (reducedMotion) scene.snapMode();
+    else scene.startMorph();
+    updateModeUI();
+    if (scene.sparkleOn) scene.burst(scene.w / 2, scene.h * 0.46, 22);
+    if (!holdHintShown) {
+      holdHintShown = true;
+      toast(holdBaseMode === 'float' ? '按住聚拢 · 松开回到星光' : '星光绽放 · 松开收拢回圣诞树');
+    }
+  }, HOLD_MS);
+}
+
+function releaseHold() {
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
+  if (!holdPreview) return;
+  holdPreview = false;
+  scene.mode = holdBaseMode;
+  if (reducedMotion) scene.snapMode();
+  else scene.startMorph();
+  updateModeUI();
+}
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
     dragging = false;
-    held = false;
+    releaseHold();
     return;
   }
   if (!entered) return;
+  releaseHold();
   dragging = true;
-  held = true;
-  heldAt = 0;
   moved = 0;
   lastX = e.clientX;
   lastY = e.clientY;
-  lastPointer = { x: e.clientX, y: e.clientY };
   canvas.classList.add('dragging');
   try {
     canvas.setPointerCapture(e.pointerId);
   } catch (_) {}
+  armHold();
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -562,7 +598,10 @@ canvas.addEventListener('pointermove', (e) => {
     lastX = e.clientX;
     lastY = e.clientY;
     moved += Math.abs(dx) + Math.abs(dy);
-    lastPointer = { x: e.clientX, y: e.clientY };
+    if (holdTimer && moved > 14) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
     scene.drag(dx, dy);
   }
 });
@@ -570,12 +609,13 @@ canvas.addEventListener('pointermove', (e) => {
 function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinchDist = 0;
+  const wasHold = holdPreview;
+  releaseHold();
   if (!dragging) return;
   dragging = false;
-  held = false;
   canvas.classList.remove('dragging');
   scene.endDrag();
-  if (moved < 9 && entered) {
+  if (!wasHold && moved < 9 && entered) {
     /* 先判定是否点中了围绕圣诞树漂浮的照片画框 */
     const hit = scene.pickPhoto(e.clientX, e.clientY);
     if (hit) {
@@ -595,6 +635,16 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', (e) => {
   if (pointers.size === 1) endPointer(e);
 });
+
+/* 指针在画布外松开 / 窗口失焦时兜底收回 */
+window.addEventListener('pointerup', releaseHold);
+window.addEventListener('pointercancel', releaseHold);
+window.addEventListener('blur', releaseHold);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseHold();
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
 
 canvas.addEventListener(
   'wheel',
@@ -697,12 +747,6 @@ function frame(now) {
 
   scene.setPalette(applyOverrides(palette, colors));
   scene.update(dt);
-
-  if (held && entered && scene.sparkleOn && scene.t - heldAt > 0.055) {
-    heldAt = scene.t;
-    scene.burst(lastPointer.x, lastPointer.y, 2);
-  }
-
   scene.draw();
 
   /* 静态预览（?nofx=1）：画几帧后停下，方便截图与省电 */
