@@ -216,25 +216,33 @@
         <button class="chip" type="button" data-toggle="spark" aria-pressed="true">
           <span class="chip-dot" aria-hidden="true"></span>星光特效
         </button>
+        <button class="chip" type="button" data-toggle="memories" aria-pressed="true">
+          <span class="chip-dot" aria-hidden="true"></span>回忆漂浮
+        </button>
       </div>
     </section>
 
-    <p class="panel-foot">拖动旋转 · 滚轮缩放 · 按住鼠标让星光绽放</p>
+    <p class="panel-foot">拖动旋转 · 滚轮缩放 · 点击照片查看回忆</p>
   </aside>
 
   <!-- ============ 回忆相册 ============ -->
   <div class="modal" id="albumModal" aria-hidden="true">
     <div class="modal-backdrop" data-close="album"></div>
     <section class="album-sheet" role="dialog" aria-modal="true" aria-labelledby="albumTitle">
+      <span class="album-aurora" aria-hidden="true"></span>
       <div class="album-head">
-        <h2 id="albumTitle">回忆相册</h2>
+        <div class="album-heading">
+          <p class="album-kicker">Memories</p>
+          <h2 id="albumTitle">回忆相册</h2>
+        </div>
         <span class="album-total" id="albumTotal">0 张</span>
         <button class="panel-close" id="albumClose" type="button" aria-label="关闭相册">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
+      <p class="album-hint">上传后，回忆会像小画框一样漂浮在圣诞树四周 · 悬停可删除</p>
       <div class="album-grid" id="albumGrid"></div>
-      <p class="album-note">支持 JPG / PNG / WEBP，照片保存在本机浏览器，悬停可删除</p>
+      <p class="album-note">支持 JPG / PNG / WEBP，照片保存在本机浏览器，最多 8 张</p>
     </section>
   </div>
 
@@ -257,19 +265,28 @@
 
   <!-- ============ 封面 ============ -->
   <main class="cover" id="cover">
+    <div class="cover-halo" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="cover-frame" aria-hidden="true">
+      <i class="cf-corner tl"></i><i class="cf-corner tr"></i><i class="cf-corner bl"></i><i class="cf-corner br"></i>
+    </div>
     <div class="cover-inner">
       <p class="cover-kicker">Merry Christmas</p>
       <h1 class="cover-title">
         <span class="title-to">To</span>
         <span class="title-name">莉莉丝</span>
       </h1>
+      <div class="cover-ornament" aria-hidden="true">
+        <span class="co-line"></span>
+        <svg viewBox="0 0 24 24"><path d="M12 2.6l2.2 6.1 6.4.3-5 4 1.6 6.2L12 15.7l-5.2 3.5 1.6-6.2-5-4 6.4-.3z" /></svg>
+        <span class="co-line"></span>
+      </div>
       <p class="cover-sub">璀璨圣诞树 · 点亮冬日心愿</p>
       <button class="enter" id="enterBtn" type="button">
         <span class="enter-dot" aria-hidden="true"></span>
         点击任意处 · 进入璀璨圣诞树
       </button>
     </div>
-    <p class="cover-tip">拖动旋转 · 滚轮缩放 · 按住鼠标让星光绽放</p>
+    <p class="cover-tip">拖动旋转 · 滚轮缩放 · 点击照片查看回忆</p>
   </main>
 
   <footer class="hint" id="hint">拖动旋转 · 滚轮缩放 · 按住鼠标让星光绽放</footer>

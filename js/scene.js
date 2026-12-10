@@ -12,6 +12,22 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 
+/** 圆角矩形路径（不依赖 ctx.roundRect，兼容性更稳） */
+function rrPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
 export const TREE = {
   baseY: -285,
   height: 560,
@@ -101,9 +117,18 @@ export class Scene {
     };
     this.particles = [];
 
+    /* 回忆相册：环绕圣诞树漂浮的照片画框 */
+    this.photoItems = [];
+    this.photoCards = [];
+    this.photoCache = new Map();
+    this.photoHits = [];
+    this.photoSpin = 0;
+    this.memoriesOn = true;
+
     this.resize();
     this.build();
     this.buildParticles();
+    this.buildPhotoCards();
   }
 
   /* ------------------------------------------------------------ 尺寸 */
@@ -124,6 +149,7 @@ export class Scene {
       : Math.min(this.w / 1080, this.h / 900);
     this.fit = clamp(base, 0.55, 1.3);
     this.buildStars();
+    if (this.photoCards) this.buildPhotoCards();
   }
 
   buildStars() {
@@ -349,6 +375,248 @@ export class Scene {
     }
   }
 
+  /* ------------------------------------------------------------ 回忆相册漂浮 */
+
+  /** 把相册里的照片交给场景，围绕圣诞树漂浮展示 */
+  setPhotos(items) {
+    this.photoItems = (items || []).filter((it) => it && it.url).slice(0, 8);
+    const urls = new Set(this.photoItems.map((it) => it.url));
+    for (const key of [...this.photoCache.keys()]) {
+      if (!urls.has(key)) this.photoCache.delete(key);
+    }
+    for (const it of this.photoItems) {
+      if (this.photoCache.has(it.url)) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = it.url;
+      this.photoCache.set(it.url, img);
+    }
+    this.buildPhotoCards();
+  }
+
+  /** 布局：照片像挂饰一样分布在树身四周，空相册时显示引导用的空画框 */
+  buildPhotoCards() {
+    const items = this.photoItems;
+    const usePlaceholder = items.length === 0;
+    const count = usePlaceholder ? 4 : items.length;
+    const twoRings = count > 4;
+    const narrow = this.w < 760;
+    const dense = count > 4;
+    const cards = [];
+    for (let i = 0; i < count; i++) {
+      const it = usePlaceholder ? null : items[i];
+      const ring = twoRings ? i % 2 : 0;
+      const perRing = twoRings ? Math.ceil(count / 2) : count;
+      const idx = twoRings ? Math.floor(i / 2) : i;
+      const baseA = (idx / Math.max(1, perRing)) * TAU + 0.46 + ring * 0.62;
+      const aspect = it ? clamp((it.w || 1) / (it.h || 1), 0.72, 1.5) : 1;
+      const baseRad = narrow ? 184 : dense ? 258 : 284;
+      const ringGap = narrow ? 30 : dense ? 104 : 88;
+      cards.push({
+        url: it ? it.url : '',
+        at: it ? it.at : 0,
+        aspect,
+        baseA,
+        rad: baseRad + ring * ringGap + (i % 3) * (narrow ? 5 : 9),
+        y: (dense ? 198 : 176) - ((i + 0.5) / count) * (dense ? 396 : 366),
+        w: (usePlaceholder ? 50 : 64) * (narrow ? 0.72 : 1) * (dense ? 0.88 : 1) * (0.94 + ((i * 37) % 9) / 45),
+        ph: i * 2.399,
+        bob: 0.5 + (i % 4) * 0.11,
+        tilt: ((i % 5) - 2) * 0.03,
+        placeholder: usePlaceholder,
+        index: usePlaceholder ? -1 : i,
+      });
+    }
+    this.photoCards = cards;
+  }
+
+  /** 屏幕上是否点中了某张漂浮照片 */
+  pickPhoto(x, y) {
+    const hits = this.photoHits;
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const h = hits[i];
+      if (h.alpha < 0.22) continue;
+      if (x >= h.x - h.w / 2 && x <= h.x + h.w / 2 && y >= h.y - h.h / 2 && y <= h.y + h.h / 2) {
+        return h;
+      }
+    }
+    return null;
+  }
+
+  drawPhotos(pal, bright, mode) {
+    const cards = this.photoCards;
+    if (!cards || !cards.length) return;
+    const list = [];
+    for (const c of cards) {
+      const a = c.baseA + this.photoSpin;
+      const z = Math.sin(a) * c.rad;
+      const x = Math.cos(a) * c.rad;
+      const y = c.y + Math.sin(this.t * c.bob + c.ph) * 9;
+      const p = this.project(x, y, z);
+      const front = p.z >= 0;
+      if (mode === 'back' && front) continue;
+      if (mode === 'front' && !front) continue;
+      list.push({ c, p, front });
+    }
+    list.sort((m, n) => n.p.z - m.p.z);
+    const glow = this.glow(pal.garland[0]);
+    const alpha = mode === 'float' ? clamp(this.floatT, 0, 1) : 1;
+    if (alpha <= 0.01) return;
+    for (const { c, p, front } of list) {
+      this.drawPhotoCard(c, p, pal, bright, alpha, glow, front);
+    }
+  }
+
+  drawPhotoCard(c, p, pal, bright, alphaMul, glowSprite, front) {
+    const ctx = this.ctx;
+    const s = p.s;
+    const cw = c.w * s;
+    if (cw < 11) return;
+    const pad = cw * 0.075;
+    const photoW = cw - pad * 2;
+    const photoH = photoW / c.aspect;
+    const capH = cw * 0.2;
+    const ch = pad + photoH + capH + pad * 0.5;
+    const alpha = alphaMul * (front ? 1 : 0.58) * (c.placeholder ? 0.82 : 1);
+    if (alpha <= 0.02 || photoW < 6) return;
+
+    this.photoHits.push({ index: c.index, x: p.x, y: p.y, w: cw, h: ch, alpha });
+
+    const rot = c.tilt + Math.sin(this.t * 0.7 + c.ph) * 0.018;
+    const left = -cw / 2;
+    const top = -ch / 2;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    /* 背后柔光，让画框从夜色里浮出来 */
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.1 * alpha * (0.65 + 0.35 * Math.abs(Math.sin(this.t * 0.9 + c.ph)));
+    const gs = Math.max(cw, ch) * 2.1;
+    ctx.drawImage(glowSprite, -gs / 2, -gs / 2, gs, gs);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+
+    if (c.placeholder) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+      ctx.shadowBlur = Math.max(4, cw * 0.34);
+      ctx.shadowOffsetY = Math.max(2, cw * 0.1);
+      ctx.setLineDash([cw * 0.1, cw * 0.068]);
+      ctx.lineWidth = Math.max(1, cw * 0.026);
+      ctx.strokeStyle = rgba(pal.garland[0], 0.9);
+      ctx.fillStyle = 'rgba(9, 13, 26, 0.62)';
+      rrPath(ctx, left, top, cw, ch, cw * 0.06);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+
+      ctx.globalAlpha = alpha * 0.96;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255, 246, 220, 0.96)';
+      ctx.font = `italic ${Math.max(8, cw * 0.2)}px "Cormorant Garamond", Georgia, serif`;
+      ctx.fillText('MEMORIES', 0, -ch * 0.1);
+      ctx.font = `${Math.max(7, cw * 0.15)}px "Noto Serif SC", serif`;
+      ctx.fillStyle = rgba(pal.garland[0], 0.9);
+      ctx.fillText('点击上传', 0, ch * 0.14);
+      ctx.restore();
+      return;
+    }
+
+    /* 奶油卡纸 */
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = Math.max(4, cw * 0.38);
+    ctx.shadowOffsetY = Math.max(2, cw * 0.1);
+    const bgGrad = ctx.createLinearGradient(0, top, 0, top + ch);
+    bgGrad.addColorStop(0, '#fdf8ec');
+    bgGrad.addColorStop(0.52, '#f6ecd8');
+    bgGrad.addColorStop(1, '#e7d4b0');
+    rrPath(ctx, left, top, cw, ch, cw * 0.055);
+    ctx.fillStyle = bgGrad;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    /* 照片 */
+    const px = left + pad;
+    const py = top + pad;
+    const img = this.photoCache.get(c.url);
+    if (img && img.complete && img.naturalWidth) {
+      ctx.save();
+      rrPath(ctx, px, py, photoW, photoH, cw * 0.03);
+      ctx.clip();
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      const sc = Math.max(photoW / iw, photoH / ih);
+      const sw = photoW / sc;
+      const sh = photoH / sc;
+      ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, px, py, photoW, photoH);
+      ctx.restore();
+    } else {
+      const fg = ctx.createLinearGradient(px, py, px, py + photoH);
+      fg.addColorStop(0, rgba(pal.nebula[1], 0.92));
+      fg.addColorStop(1, rgba(pal.bgBottom, 0.96));
+      rrPath(ctx, px, py, photoW, photoH, cw * 0.03);
+      ctx.fillStyle = fg;
+      ctx.fill();
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.fillStyle = rgba(pal.garland[0], 0.72);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${Math.max(7, cw * 0.13)}px "Noto Serif SC", serif`;
+      ctx.fillText('回忆', px + photoW / 2, py + photoH / 2);
+      ctx.globalAlpha = alpha;
+    }
+
+    /* 相纸高光：只留一道斜向反光，避免整张照片发灰 */
+    ctx.globalCompositeOperation = 'lighter';
+    const sheen = ctx.createLinearGradient(px, py, px + photoW, py + photoH);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(0.4, 'rgba(255, 255, 255, 0.02)');
+    sheen.addColorStop(0.49, 'rgba(255, 255, 255, 0.11)');
+    sheen.addColorStop(0.56, 'rgba(255, 255, 255, 0.03)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    rrPath(ctx, px, py, photoW, photoH, cw * 0.03);
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    /* 烫金细边 */
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.lineWidth = Math.max(0.6, cw * 0.011);
+    ctx.strokeStyle = 'rgba(176, 138, 68, 0.6)';
+    rrPath(ctx, left + pad * 0.36, top + pad * 0.36, cw - pad * 0.72, ch - pad * 0.72, cw * 0.05);
+    ctx.stroke();
+
+    /* 底部烫金小字 */
+    if (cw > 46) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(122, 90, 44, 0.92)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `italic ${Math.max(6, cw * 0.1)}px "Cormorant Garamond", Georgia, serif`;
+      const label = c.index >= 0 ? `CHRISTMAS ${String(c.index + 1).padStart(2, '0')}` : 'MEMORY';
+      ctx.fillText(label, 0, top + pad + photoH + capH * 0.55);
+    }
+
+    /* 顶部胶带 */
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.fillStyle = 'rgba(255, 243, 208, 0.5)';
+    const tw = cw * 0.36;
+    const th = cw * 0.075;
+    rrPath(ctx, -tw / 2, top - th * 0.45, tw, th, th * 0.24);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
   makeFlake(initial) {
     return {
       x: rnd(-560, 560),
@@ -450,6 +718,11 @@ export class Scene {
       if (Math.abs(target - this.floatT) < 0.003) this.floatT = target;
     }
     this.treeAlpha = 1 - this.floatT;
+
+    /* 回忆画框缓慢环绕树身 */
+    if (this.memoriesOn && this.photoCards.length) {
+      this.photoSpin += dt * (this.autoSpin ? 0.055 : 0.03);
+    }
 
     const idle = this.t - this.lastInteract > 2.2 && !this.dragging;
     if (this.autoSpin && idle) this.cam.yaw += dt * (this.mode === 'float' ? 0.05 : 0.12);
@@ -568,6 +841,7 @@ export class Scene {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, w, h);
+    this.photoHits.length = 0;
 
     /* 背景 */
     const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -582,6 +856,9 @@ export class Scene {
     this.radial(w * 0.16, h * 0.14, Math.max(w, h) * 0.62, pal.nebula[0], 0.17);
     this.radial(w * 0.88, h * 0.72, Math.max(w, h) * 0.68, pal.nebula[1], 0.15);
     this.radial(w * 0.5, h * 0.18, Math.max(w, h) * 0.45, pal.ground, 0.045);
+
+    /* 极光光幕 */
+    this.drawAurora(pal, this.bright);
 
     /* 星空 */
     ctx.globalCompositeOperation = 'lighter';
@@ -622,6 +899,7 @@ export class Scene {
 
     /* 地面光晕 */
     if (treeA > 0.01) {
+      this.drawReflection(pal, bright);
       this.drawGround(pal, bright);
       this.drawFloorDust(pal, bright, reveal);
     }
@@ -635,6 +913,9 @@ export class Scene {
     if (treeA > 0.01) {
       /* 空气里漂浮的星尘 */
       this.drawDust(pal, this.bright * treeA);
+
+      /* 绕到树后的回忆画框 */
+      if (this.memoriesOn) this.drawPhotos(pal, this.bright, 'back');
 
       /* 树体体积（锥形暗部） */
       this.drawTreeBody(pal, bright);
@@ -679,6 +960,12 @@ export class Scene {
     /* 星光漂浮 */
     if (this.floatT > 0.01) this.drawFloat(pal, this.floatT);
 
+    /* 树前的回忆画框 / 漂浮模式下的回忆星环 */
+    if (this.memoriesOn) {
+      if (treeA > 0.01) this.drawPhotos(pal, this.bright, 'front');
+      if (this.floatT > 0.01) this.drawPhotos(pal, this.bright, 'float');
+    }
+
     /* 雪（树前） */
     if (this.snowOn) this.drawSnow(pal, true, this.bright);
 
@@ -687,6 +974,59 @@ export class Scene {
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+  }
+
+  /** 极光光幕：几条缓慢呼吸的垂直光带，给夜空更多层次 */
+  drawAurora(pal, bright) {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const t = this.t;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const x = w * (0.2 + 0.3 * i) + Math.sin(t * 0.07 + i * 1.7) * w * 0.07;
+      const bw = w * 0.34;
+      const col = pal.nebula[i % pal.nebula.length];
+      const g = ctx.createLinearGradient(0, 0, 0, h * 0.92);
+      g.addColorStop(0, rgba(col, 0));
+      g.addColorStop(0.26, rgba(col, 0.09 * bright));
+      g.addColorStop(0.6, rgba(mixColor(col, pal.garland[0], 0.45), 0.06 * bright));
+      g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.moveTo(x - bw * 0.5, 0);
+      ctx.quadraticCurveTo(x - bw * 0.12, h * 0.5, x - bw * 0.58, h * 0.92);
+      ctx.lineTo(x + bw * 0.58, h * 0.92);
+      ctx.quadraticCurveTo(x + bw * 0.12, h * 0.5, x + bw * 0.5, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** 地面倒影：树底一层被压扁、虚化的辉光，让树有落地感 */
+  drawReflection(pal, bright) {
+    const ctx = this.ctx;
+    const base = this.project(0, TREE.baseY, 0);
+    const tip = this.project(0, TREE.baseY - 190, 0);
+    const r = TREE.radius * base.s * 0.9;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.filter = 'blur(12px)';
+    const g = ctx.createLinearGradient(0, base.y, 0, tip.y);
+    g.addColorStop(0, rgba(pal.foliage[1], 0.24 * bright));
+    g.addColorStop(0.5, rgba(pal.foliage[1], 0.1 * bright));
+    g.addColorStop(1, rgba(pal.foliage[1], 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(base.x - r, base.y);
+    ctx.lineTo(base.x + r, base.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   radial(x, y, r, color, alpha) {
@@ -864,8 +1204,9 @@ export class Scene {
       if (b.t > reveal) continue;
       const p = this.project(b.x, b.y, b.z);
       const tw = 0.55 + 0.45 * Math.sin(this.t * 2.1 + b.ph);
+      const wave = 0.5 + 0.5 * Math.sin(this.t * 2.2 - b.t * 11 + b.ph * 0.15);
       const size = Math.max(3, b.r * p.s * 7.8);
-      const alpha = (0.26 + 0.5 * tw) * bright;
+      const alpha = (0.24 + 0.46 * tw) * bright * (0.76 + 0.34 * wave);
       ctx.globalAlpha = alpha;
       const sprite = sprites[b.ci];
       ctx.drawImage(sprite, p.x - size / 2, p.y - size / 2, size, size);
@@ -1160,6 +1501,50 @@ export class Scene {
       coreSize * 1.28,
       coreSize * 1.28
     );
+
+    /* 三道缓慢反向旋转的星环，托起星海中心 */
+    for (let i = 0; i < 3; i++) {
+      const rr = (0.2 + i * 0.15) * Math.min(w, h) * (0.92 + 0.08 * Math.sin(this.t * 0.4 + i));
+      ctx.globalAlpha = 0.055 * alpha;
+      ctx.strokeStyle = rgba(pal.garland[i % pal.garland.length]);
+      ctx.lineWidth = 1.1;
+      ctx.save();
+      ctx.translate(core.x, core.y);
+      ctx.rotate(this.t * (i % 2 ? 0.06 : -0.045) + i);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rr, rr * 0.52, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /* 星座连线：相邻亮星之间以细线相连 */
+    const nodes = [];
+    const stride = Math.max(1, Math.floor(this.particles.length / 44));
+    for (let i = 0; i < this.particles.length; i += stride) {
+      const pt = this.particles[i];
+      const x = Math.cos(pt.a) * pt.rad;
+      const z = Math.sin(pt.a) * pt.rad;
+      const y = pt.y + Math.sin(this.t * 0.55 + pt.ph) * 7;
+      const p = this.project(x, y, z);
+      if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) continue;
+      nodes.push(p);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = rgba(pal.garland[1], 0.085 * alpha);
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        if (dx * dx + dy * dy > 10500) continue;
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+    }
+    ctx.stroke();
 
     for (let i = 0; i < this.particles.length; i++) {
       const pt = this.particles[i];

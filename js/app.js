@@ -33,6 +33,9 @@ const scene = new Scene(canvas);
 const music = new Music();
 const album = new Album({ notify: (msg) => toast(msg) });
 
+/* 相册内容变化时，把照片交给 3D 场景，漂浮在圣诞树四周 */
+album.onChange = (items) => scene.setPhotos(items);
+
 const params = new URLSearchParams(location.search);
 const nofx = params.get('nofx') === '1';
 if (nofx) document.documentElement.classList.add('nofx');
@@ -59,6 +62,7 @@ let settings = {
   snow: true,
   spin: true,
   spark: true,
+  memories: true,
 };
 
 /* ------------------------------------------------------------ 设置持久化 */
@@ -103,6 +107,7 @@ function loadSettings() {
     if (typeof saved.snow === 'boolean') settings.snow = saved.snow;
     if (typeof saved.spin === 'boolean') settings.spin = saved.spin;
     if (typeof saved.spark === 'boolean') settings.spark = saved.spark;
+    if (typeof saved.memories === 'boolean') settings.memories = saved.memories;
   } catch (err) {
     console.warn('[settings] 读取失败', err);
   }
@@ -341,7 +346,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ------------------------------------------------------------ 氛围开关 */
 
-const AMBIENCE_NAMES = { snow: '飘雪', spin: '自动旋转', spark: '星光特效' };
+const AMBIENCE_NAMES = { snow: '飘雪', spin: '自动旋转', spark: '星光特效', memories: '回忆漂浮' };
 
 function applyToggles() {
   for (const [key, chip] of Object.entries(chipByKey)) {
@@ -350,6 +355,7 @@ function applyToggles() {
   scene.snowOn = settings.snow;
   scene.autoSpin = settings.spin;
   scene.sparkleOn = settings.spark;
+  scene.memoriesOn = settings.memories !== false;
 }
 
 for (const chip of ambienceChips) {
@@ -568,8 +574,18 @@ function endPointer(e) {
   held = false;
   canvas.classList.remove('dragging');
   scene.endDrag();
-  if (moved < 9 && entered && scene.sparkleOn) {
-    scene.burst(e.clientX, e.clientY, 34);
+  if (moved < 9 && entered) {
+    /* 先判定是否点中了围绕圣诞树漂浮的照片画框 */
+    const hit = scene.pickPhoto(e.clientX, e.clientY);
+    if (hit) {
+      if (hit.index >= 0 && album.items[hit.index]) {
+        album.openLightbox(album.items[hit.index].id);
+      } else {
+        album.show();
+      }
+      return;
+    }
+    if (scene.sparkleOn) scene.burst(e.clientX, e.clientY, 34);
   }
 }
 

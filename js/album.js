@@ -103,6 +103,7 @@ const fmtDate = (ts) => {
 export class Album {
   constructor({ notify } = {}) {
     this.notify = typeof notify === 'function' ? notify : () => {};
+    this.onChange = null;
     this.items = [];
     this.db = null;
     this.memory = [];
@@ -298,6 +299,14 @@ export class Album {
 
   /* ------------------------------------------------------------ 渲染 */
 
+  /** 通知外部（3D 场景）相册内容有变化 */
+  emit() {
+    if (typeof this.onChange !== 'function') return;
+    this.onChange(
+      this.items.map((it) => ({ id: it.id, url: it.url, w: it.w, h: it.h, at: it.at }))
+    );
+  }
+
   addTile() {
     const full = this.items.length >= MAX_PHOTOS;
     const el = document.createElement('button');
@@ -307,26 +316,58 @@ export class Album {
     el.disabled = full;
     el.innerHTML = `
       <span class="album-add-plus" aria-hidden="true"></span>
-      <span class="album-add-text">${full ? '已满 8 张' : '添加照片'}</span>
+      <span class="album-add-text">${full ? '相册已满 8 张' : '添加照片'}</span>
+      <span class="album-add-sub">${full ? '' : 'JPG · PNG · WEBP'}</span>
     `;
     el.setAttribute('aria-label', full ? '相册已满' : '添加照片');
+    return el;
+  }
+
+  emptyState() {
+    const el = document.createElement('div');
+    el.className = 'album-empty';
+    el.innerHTML = `
+      <span class="album-empty-glow" aria-hidden="true"></span>
+      <span class="album-empty-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" />
+          <circle cx="12" cy="12" r="1.6" />
+        </svg>
+      </span>
+      <h3>把这一刻，挂在树上</h3>
+      <p>上传照片后，它们会变成小小的画框<br />漂浮在圣诞树的四周，陪你一起发光</p>
+      <button class="album-empty-btn" type="button" data-role="add">
+        <span class="album-add-plus" aria-hidden="true"></span>选择照片
+      </button>
+    `;
     return el;
   }
 
   render() {
     if (!this.grid) return;
     this.grid.innerHTML = '';
-    this.grid.appendChild(this.addTile());
+    const count = this.items.length;
+    this.grid.classList.toggle('is-empty', count === 0);
+
+    if (count === 0) {
+      this.grid.appendChild(this.emptyState());
+    }
+
     this.items.forEach((item, i) => {
       const tile = document.createElement('figure');
       tile.className = 'album-item';
       tile.dataset.id = String(item.id);
       tile.tabIndex = 0;
+      tile.style.setProperty('--tilt', `${((i % 5) - 2) * 0.9}deg`);
       tile.setAttribute('role', 'button');
       tile.setAttribute('aria-label', `查看第 ${i + 1} 张回忆`);
       tile.innerHTML = `
-        <img src="${item.url}" alt="回忆照片 ${i + 1}" loading="lazy" decoding="async" />
-        <span class="album-tag">CHRISTMAS ${pad2(i + 1)}</span>
+        <span class="album-photo">
+          <img src="${item.url}" alt="回忆照片 ${i + 1}" loading="lazy" decoding="async" />
+          <span class="album-tag">CHRISTMAS ${pad2(i + 1)}</span>
+        </span>
+        <span class="album-cap">${fmtDate(item.at)}</span>
+        <span class="album-tape" aria-hidden="true"></span>
         <button class="album-del" type="button" data-role="delete" aria-label="删除第 ${i + 1} 张回忆">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
@@ -334,12 +375,14 @@ export class Album {
       this.grid.appendChild(tile);
     });
 
-    const count = this.items.length;
+    if (count > 0) this.grid.appendChild(this.addTile());
+
     if (this.totalEl) this.totalEl.textContent = `${count} 张`;
     if (this.countEl) {
       this.countEl.textContent = String(count);
       this.countEl.classList.toggle('is-empty', count === 0);
     }
+    this.emit();
   }
 
   /* ------------------------------------------------------------ 弹层 */
