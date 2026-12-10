@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>To 莉莉丝 · 璀璨圣诞树</title>
+  <meta name="description" content="To 莉莉丝 —— 一棵会发光的圣诞树，愿今夜的星光落在你身旁。" />
+  <meta name="theme-color" content="#060913" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060a14'/%3E%3Cpath d='M32 12l7 14h-4l6 12h-4l6 12H21l6-12h-4l6-12h-4z' fill='%23ffd98a'/%3E%3Crect x='29' y='49' width='6' height='6' rx='1' fill='%23ffd98a'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Noto+Serif+SC:wght@400;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script>
+    // 诊断钩子：把运行期错误暴露到 <html data-error> 并在页面上显示，便于排查（不影响正常使用）
+    (function () {
+      var flag = function (msg) {
+        try {
+          document.documentElement.setAttribute("data-error", String(msg).slice(0, 400));
+          var box = document.createElement("div");
+          box.style.cssText =
+            "position:fixed;left:12px;bottom:12px;z-index:9999;max-width:70vw;padding:10px 14px;border-radius:10px;background:#7a1020;color:#fff;font:12px/1.5 monospace;white-space:pre-wrap;opacity:.92";
+          box.textContent = "JS ERROR: " + msg;
+          (document.body || document.documentElement).appendChild(box);
+        } catch (e) {}
+      };
+      window.addEventListener("error", function (e) { flag(e.message || "error"); });
+      window.addEventListener("unhandledrejection", function (e) {
+        flag((e.reason && (e.reason.message || e.reason)) || "rejection");
+      });
+    })();
+  </script>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="scene" aria-label="3D 圣诞树"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+  </div>
+
+  <!-- 顶部品牌（进入后出现） -->
+  <div class="brand" id="brand" aria-hidden="true">
+    <span class="brand-to">To</span>
+    <span class="brand-name">莉莉丝</span>
+  </div>
+
+  <!-- 右上角：音乐 + 圣诞布置 -->
+  <div class="topbar">
+    <button class="icon-btn" id="musicBtn" type="button" aria-pressed="false" title="圣诞音乐">
+      <svg class="i-music" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" />
+        <circle cx="6.5" cy="18" r="2.5" />
+        <circle cx="16.5" cy="16" r="2.5" />
+      </svg>
+      <svg class="i-mute" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9v6h4l5 4V5L8 9H4z" />
+        <path d="M17 9l5 6M22 9l-5 6" />
+      </svg>
+      <span class="icon-btn-text">音乐</span>
+    </button>
+
+    <button class="pill-btn" id="panelBtn" type="button" aria-expanded="false" aria-controls="panel">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.9 1.9M16.7 16.7l1.9 1.9M18.6 5.4l-1.9 1.9M7.3 16.7l-1.9 1.9" />
+      </svg>
+      <span>圣诞布置</span>
+    </button>
+  </div>
+
+  <!-- 圣诞布置面板 -->
+  <aside class="panel" id="panel" aria-hidden="true">
+    <div class="panel-head">
+      <h2>圣诞布置</h2>
+      <button class="panel-close" id="panelClose" type="button" aria-label="收起面板">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+
+    <section class="panel-section">
+      <h3>灯光颜色</h3>
+      <p class="panel-note">点选即可实时换装</p>
+      <div class="swatches" id="swatches" role="radiogroup" aria-label="灯光颜色"></div>
+    </section>
+
+    <section class="panel-section">
+      <h3>氛围</h3>
+      <label class="switch">
+        <span class="switch-label">飘雪</span>
+        <input type="checkbox" id="optSnow" checked />
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+      </label>
+      <label class="switch">
+        <span class="switch-label">自动旋转</span>
+        <input type="checkbox" id="optSpin" checked />
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+      </label>
+      <label class="switch">
+        <span class="switch-label">星光特效</span>
+        <input type="checkbox" id="optSpark" checked />
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+      </label>
+    </section>
+
+    <p class="panel-foot">拖动旋转 · 滚轮缩放 · 点击星光绽放</p>
+  </aside>
+
+  <!-- 首页封面 -->
+  <main class="cover" id="cover">
+    <div class="cover-inner">
+      <p class="cover-kicker">Merry Christmas</p>
+      <h1 class="cover-title">
+        <span class="title-to">To</span>
+        <span class="title-name">莉莉丝</span>
+      </h1>
+      <p class="cover-sub">愿今夜的星光，落在你身旁</p>
+      <p class="countdown" id="countdown"></p>
+      <button class="enter" id="enterBtn" type="button">
+        <span class="enter-dot" aria-hidden="true"></span>
+        点击任意处 · 进入璀璨圣诞树
+      </button>
+    </div>
+    <p class="cover-tip">拖动旋转 · 滚轮缩放 · 点击星光绽放</p>
+  </main>
+
+  <footer class="hint" id="hint">拖动旋转 · 滚轮缩放 · 点击让星光绽放</footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
