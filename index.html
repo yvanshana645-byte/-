@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>To 莉莉丝 · 璀璨圣诞树</title>
-  <meta name="description" content="To 莉莉丝 —— 一棵会发光的圣诞树，愿今夜的星光落在你身旁。" />
+  <title>璀璨圣诞树 · 点亮冬日心愿</title>
+  <meta name="description" content="一棵会发光的圣诞树 —— 圣诞树 / 星光漂浮双模式，礼物盒、彩球、回忆相册，愿今夜的星光落在你身旁。" />
   <meta name="theme-color" content="#060913" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060a14'/%3E%3Cpath d='M32 12l7 14h-4l6 12h-4l6 12H21l6-12h-4l6-12h-4z' fill='%23ffd98a'/%3E%3Crect x='29' y='49' width='6' height='6' rx='1' fill='%23ffd98a'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -36,43 +36,98 @@
 </head>
 <body>
   <div class="stage">
-    <canvas id="scene" aria-label="3D 圣诞树"></canvas>
+    <canvas id="scene" aria-label="璀璨圣诞树 3D 场景"></canvas>
     <div class="vignette" aria-hidden="true"></div>
     <div class="grain" aria-hidden="true"></div>
   </div>
 
-  <!-- 顶部品牌（进入后出现） -->
-  <div class="brand" id="brand" aria-hidden="true">
-    <span class="brand-to">To</span>
-    <span class="brand-name">莉莉丝</span>
-  </div>
+  <!-- ============ 顶栏 ============ -->
+  <header class="topbar">
+    <div class="brand" id="brand">
+      <span class="brand-to">To</span>
+      <span class="brand-name">莉莉丝</span>
+      <span class="brand-dot" aria-hidden="true"></span>
+    </div>
 
-  <!-- 右上角：音乐 + 圣诞布置 -->
-  <div class="topbar">
-    <button class="icon-btn" id="musicBtn" type="button" aria-pressed="false" title="圣诞音乐">
-      <svg class="i-music" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9 18V6l10-2v12" />
-        <circle cx="6.5" cy="18" r="2.5" />
-        <circle cx="16.5" cy="16" r="2.5" />
-      </svg>
-      <svg class="i-mute" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 9v6h4l5 4V5L8 9H4z" />
-        <path d="M17 9l5 6M22 9l-5 6" />
-      </svg>
-      <span class="icon-btn-text">音乐</span>
-    </button>
+    <div class="top-actions">
+      <button class="mode-pill" id="modePill" type="button" aria-label="切换展示模式" title="切换展示模式">
+        <span class="mode-dot" aria-hidden="true"></span>
+        <span class="mode-label">
+          <b id="modeName">圣诞树</b>
+          <i>模式</i>
+        </span>
+      </button>
 
-    <button class="pill-btn" id="panelBtn" type="button" aria-expanded="false" aria-controls="panel">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="3.2" />
-        <path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.9 1.9M16.7 16.7l1.9 1.9M18.6 5.4l-1.9 1.9M7.3 16.7l-1.9 1.9" />
-      </svg>
-      <span>圣诞布置</span>
-    </button>
-  </div>
+      <button class="round-btn" id="musicBtn" type="button" aria-pressed="false" title="圣诞音乐" aria-label="圣诞音乐">
+        <svg class="i-music" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 18V6l10-2v12" />
+          <circle cx="6.5" cy="18" r="2.5" />
+          <circle cx="16.5" cy="16" r="2.5" />
+        </svg>
+        <svg class="i-mute" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" />
+          <path d="M17 9l5 6M22 9l-5 6" />
+        </svg>
+      </button>
 
-  <!-- 圣诞布置面板 -->
-  <aside class="panel" id="panel" aria-hidden="true">
+      <button class="round-btn" id="shotBtn" type="button" title="保存此刻" aria-label="保存此刻">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8.5h3.2L8.8 6h6.4l1.6 2.5H20v9.5H4z" />
+          <circle cx="12" cy="13" r="3.1" />
+        </svg>
+      </button>
+
+      <button class="round-btn" id="panelBtn" type="button" title="圣诞布置" aria-label="圣诞布置" aria-expanded="false" aria-controls="panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.1" />
+          <path d="M12 2.7v2.4M12 18.9v2.4M2.7 12h2.4M18.9 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ 主视觉文字 ============ -->
+  <section class="masthead" id="masthead">
+    <p class="kicker">
+      <svg class="kicker-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 6.4l-2.1 2.1M12 6.4l2.1 2.1M12 17.6l-2.1-2.1M12 17.6l2.1-2.1" />
+      </svg>
+      <span>Christmas is coming</span>
+    </p>
+
+    <h1 class="merry">
+      <span class="merry-line">Merry</span>
+      <span class="merry-line merry-line-2">Christmas</span>
+    </h1>
+
+    <p class="tagline">璀璨圣诞树 · 点亮冬日心愿</p>
+
+    <div class="countdown" id="countdown" aria-label="距离圣诞的倒计时">
+      <svg class="cd-clock" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.2" />
+        <path d="M12 7.6V12l2.9 1.9" />
+      </svg>
+      <span class="cd-item"><b data-cd="days">--</b><i>天</i></span>
+      <span class="cd-item"><b data-cd="hours">--</b><i>时</i></span>
+      <span class="cd-item is-hot"><b data-cd="minutes">--</b><i>分</i></span>
+      <span class="cd-item"><b data-cd="seconds">--</b><i>秒</i></span>
+    </div>
+
+    <div class="masthead-actions">
+      <button class="album-btn" id="albumBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4.2" width="18" height="15.6" rx="3.2" />
+          <circle cx="8.6" cy="9.6" r="1.5" />
+          <path d="M4 17.4l4.9-5 3.2 3.2 3-3 4.9 4.8" />
+        </svg>
+        <span>回忆相册</span>
+        <span class="album-count" id="albumCount">0</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ============ 圣诞布置面板 ============ -->
+  <aside class="panel" id="panel" aria-hidden="true" aria-label="圣诞布置">
     <div class="panel-head">
       <h2>圣诞布置</h2>
       <button class="panel-close" id="panelClose" type="button" aria-label="收起面板">
@@ -81,34 +136,126 @@
     </div>
 
     <section class="panel-section">
-      <h3>灯光颜色</h3>
-      <p class="panel-note">点选即可实时换装</p>
-      <div class="swatches" id="swatches" role="radiogroup" aria-label="灯光颜色"></div>
+      <h3>展示模式</h3>
+      <div class="segmented" id="modeSwitch" role="radiogroup" aria-label="展示模式">
+        <button type="button" data-mode="tree" role="radio" aria-checked="true">圣诞树</button>
+        <button type="button" data-mode="float" role="radio" aria-checked="false">星光漂浮</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h3>星光粒子</h3>
+      <label class="range-row" for="particleCount">
+        <span class="range-head"><em>数量</em><b id="particleVal">3000</b></span>
+        <input type="range" id="particleCount" min="400" max="6000" step="100" value="3000" />
+      </label>
+
+      <div class="color-row">
+        <label class="color-well">
+          <span class="color-label">主色</span>
+          <span class="color-box" id="boxPrimary">
+            <input type="color" id="colorPrimary" value="#ffd98a" aria-label="星光主色" />
+          </span>
+        </label>
+        <label class="color-well">
+          <span class="color-label">点缀色</span>
+          <span class="color-box" id="boxAccent">
+            <input type="color" id="colorAccent" value="#ff4d5e" aria-label="星光电缀色" />
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h3>礼物盒与彩球</h3>
+      <label class="range-row" for="giftCount">
+        <span class="range-head"><em>礼物盒</em><b id="giftVal">40</b></span>
+        <input type="range" id="giftCount" min="0" max="120" step="1" value="40" />
+      </label>
+      <label class="range-row" for="ornamentCount">
+        <span class="range-head"><em>彩球</em><b id="ornamentVal">64</b></span>
+        <input type="range" id="ornamentCount" min="0" max="220" step="2" value="64" />
+      </label>
+
+      <div class="color-row color-row-3">
+        <label class="color-well">
+          <span class="color-label">礼盒 A</span>
+          <span class="color-box" id="boxGiftA">
+            <input type="color" id="colorGiftA" value="#b02035" aria-label="礼盒 A 颜色" />
+          </span>
+        </label>
+        <label class="color-well">
+          <span class="color-label">礼盒 B</span>
+          <span class="color-box" id="boxGiftB">
+            <input type="color" id="colorGiftB" value="#14523d" aria-label="礼盒 B 颜色" />
+          </span>
+        </label>
+        <label class="color-well">
+          <span class="color-label">彩球</span>
+          <span class="color-box" id="boxOrnament">
+            <input type="color" id="colorOrnament" value="#ff4d5e" aria-label="彩球颜色" />
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h3>配色主题</h3>
+      <div class="swatches" id="swatches" role="radiogroup" aria-label="配色主题"></div>
     </section>
 
     <section class="panel-section">
       <h3>氛围</h3>
-      <label class="switch">
-        <span class="switch-label">飘雪</span>
-        <input type="checkbox" id="optSnow" checked />
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-      </label>
-      <label class="switch">
-        <span class="switch-label">自动旋转</span>
-        <input type="checkbox" id="optSpin" checked />
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-      </label>
-      <label class="switch">
-        <span class="switch-label">星光特效</span>
-        <input type="checkbox" id="optSpark" checked />
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-      </label>
+      <div class="chips" role="group" aria-label="氛围开关">
+        <button class="chip" type="button" data-toggle="snow" aria-pressed="true">
+          <span class="chip-dot" aria-hidden="true"></span>飘雪
+        </button>
+        <button class="chip" type="button" data-toggle="spin" aria-pressed="true">
+          <span class="chip-dot" aria-hidden="true"></span>自动旋转
+        </button>
+        <button class="chip" type="button" data-toggle="spark" aria-pressed="true">
+          <span class="chip-dot" aria-hidden="true"></span>星光特效
+        </button>
+      </div>
     </section>
 
-    <p class="panel-foot">拖动旋转 · 滚轮缩放 · 点击星光绽放</p>
+    <p class="panel-foot">拖动旋转 · 滚轮缩放 · 按住鼠标让星光绽放</p>
   </aside>
 
-  <!-- 首页封面 -->
+  <!-- ============ 回忆相册 ============ -->
+  <div class="modal" id="albumModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="album"></div>
+    <section class="album-sheet" role="dialog" aria-modal="true" aria-labelledby="albumTitle">
+      <div class="album-head">
+        <h2 id="albumTitle">回忆相册</h2>
+        <span class="album-total" id="albumTotal">0 张</span>
+        <button class="panel-close" id="albumClose" type="button" aria-label="关闭相册">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <div class="album-grid" id="albumGrid"></div>
+      <p class="album-note">支持 JPG / PNG / WEBP，照片保存在本机浏览器，悬停可删除</p>
+    </section>
+  </div>
+
+  <input type="file" id="albumInput" accept="image/jpeg,image/png,image/webp" multiple hidden />
+
+  <!-- ============ 大图查看 ============ -->
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <div class="modal-backdrop" data-close="lightbox"></div>
+    <button class="lightbox-nav prev" id="lightboxPrev" type="button" aria-label="上一张">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+    <figure class="lightbox-figure">
+      <img id="lightboxImg" alt="回忆照片" />
+      <figcaption id="lightboxCap"></figcaption>
+    </figure>
+    <button class="lightbox-nav next" id="lightboxNext" type="button" aria-label="下一张">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
+  </div>
+
+  <!-- ============ 封面 ============ -->
   <main class="cover" id="cover">
     <div class="cover-inner">
       <p class="cover-kicker">Merry Christmas</p>
@@ -116,17 +263,16 @@
         <span class="title-to">To</span>
         <span class="title-name">莉莉丝</span>
       </h1>
-      <p class="cover-sub">愿今夜的星光，落在你身旁</p>
-      <p class="countdown" id="countdown"></p>
+      <p class="cover-sub">璀璨圣诞树 · 点亮冬日心愿</p>
       <button class="enter" id="enterBtn" type="button">
         <span class="enter-dot" aria-hidden="true"></span>
         点击任意处 · 进入璀璨圣诞树
       </button>
     </div>
-    <p class="cover-tip">拖动旋转 · 滚轮缩放 · 点击星光绽放</p>
+    <p class="cover-tip">拖动旋转 · 滚轮缩放 · 按住鼠标让星光绽放</p>
   </main>
 
-  <footer class="hint" id="hint">拖动旋转 · 滚轮缩放 · 点击让星光绽放</footer>
+  <footer class="hint" id="hint">拖动旋转 · 滚轮缩放 · 按住鼠标让星光绽放</footer>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="./js/app.js"></script>

@@ -2,6 +2,7 @@
  * themes.js — 圣诞树的配色方案
  * 每个主题描述整棵树、灯光、礼盒、星空以及 UI 强调色。
  * 颜色在运行时以 [r, g, b] 数组保存，便于平滑过渡。
+ * 面板里的「主色 / 点缀色 / 礼盒 / 彩球」可以在主题之上再做一层自定义。
  */
 
 const rgb = (hex) => {
@@ -23,7 +24,7 @@ export const THEMES = [
     nebula: ['#123f3c', '#2a1446'],
     ground: '#ffb347',
     foliage: ['#06251c', '#0f6a49', '#35d6a0'],
-    garland: ['#ffd98a', '#fff4cf', '#ffb347', '#ffe9a8'],
+    garland: ['#ffd98a', '#fff4cf', '#ff6b5b', '#ffe9a8'],
     orn: ['#ff4d5e', '#ffd98a', '#f4efe4', '#ff9f43'],
     star: '#fff2c9',
     gift: ['#b02035', '#14523d', '#d9a441'],
@@ -117,7 +118,16 @@ export const THEMES = [
   },
 ];
 
-export const DEFAULT_THEME = 'classic';
+/** 主题在「自定义颜色」里的默认取值（十六进制字符串） */
+export function themeColors(theme) {
+  return {
+    primary: theme.garland[0],
+    accent: theme.garland[2],
+    giftA: theme.gift[0],
+    giftB: theme.gift[1],
+    ornament: theme.orn[0],
+  };
+}
 
 /** 把主题定义编译成数值调色板 */
 export function buildPalette(theme) {
@@ -138,6 +148,49 @@ export function buildPalette(theme) {
     ribbon: rgb(theme.ribbon),
     snow: rgb(theme.snow),
   };
+}
+
+/**
+ * 在主题调色板之上叠加自定义颜色。
+ * overrides: { primary, accent, giftA, giftB, ornament } —— 允许缺省。
+ * 返回新的调色板，不修改入参。
+ */
+export function applyOverrides(pal, overrides) {
+  if (!overrides) return pal;
+  const { primary: ovPrimary, accent: ovAccent, giftA, giftB, ornament } = overrides;
+  if (!ovPrimary && !ovAccent && !giftA && !giftB && !ornament) return pal;
+
+  const out = {
+    ...pal,
+    garland: pal.garland.slice(),
+    orn: pal.orn.slice(),
+    gift: pal.gift.slice(),
+  };
+
+  const primary = ovPrimary ? rgb(ovPrimary) : out.garland[0];
+  const accent = ovAccent ? rgb(ovAccent) : out.garland[2];
+
+  out.garland[0] = primary;
+  out.garland[1] = lighten(primary, 0.62);
+  out.garland[2] = accent;
+  out.garland[3] = mixColor(primary, accent, 0.42);
+
+  if (ornament) {
+    const o = rgb(ornament);
+    out.orn[0] = o;
+    out.orn[1] = lighten(o, 0.72);
+    out.orn[2] = mixColor(o, accent, 0.36);
+    out.orn[3] = mixColor(o, primary, 0.4);
+  }
+
+  if (giftA) out.gift[0] = rgb(giftA);
+  if (giftB) out.gift[1] = rgb(giftB);
+  out.gift[2] = mixColor(out.gift[0], out.gift[1], 0.55);
+  out.ribbon = lighten(out.gift[0], 0.68);
+
+  if (ovPrimary) out.ui = ovPrimary;
+
+  return out;
 }
 
 /** 数值插值 */

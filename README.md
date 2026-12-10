@@ -1,24 +1,43 @@
-# To 莉莉丝 · 璀璨圣诞树 🎄
+# 璀璨圣诞树 · 点亮冬日心愿 🎄
 
 一棵会发光的圣诞树，写给莉莉丝。
 
 纯前端实现（Canvas 2D 手写透视投影），**零依赖、零构建**，直接打开 `index.html` 即可运行，也适合部署到 GitHub Pages。
 
-![封面](assets/preview-cover.png)
+![封面](assets/preview-cover.jpg)
 
-![圣诞树](assets/preview-tree.png)
+![圣诞树](assets/preview-tree.jpg)
 
-![粉色主题](assets/preview-pink.png)
+![星光漂浮](assets/preview-float.jpg)
+
+![圣诞布置](assets/preview-panel.jpg)
+
+![回忆相册](assets/preview-album.jpg)
+
+![移动端](assets/preview-mobile.jpg)
 
 ## ✨ 特性
 
-- **伪 3D 圣诞树**：锥形针叶 + 双螺旋灯串 + 散落彩灯 + 彩球 + 礼盒 + 旋转星芒，全部由 Canvas 实时绘制
-- **右上角「圣诞布置」配色开关**：经典金、玫瑰粉、冰晶蓝、梦幻紫、极光青、星河 6 套主题，切换时颜色平滑过渡
-- **首页标题 `To 莉莉丝`**：烫金渐变 + 流光动画 + 倒计时
+- **两种展示模式**
+  - **圣诞树**：锥形针叶 + 螺旋灯串 + 糖果丝带 + 彩球 + 礼盒 + 旋转星芒 + 飘雪
+  - **星光漂浮**：数千颗 3D 粒子组成的星海，随风升起、缓慢旋转，主色 / 点缀色共同决定星光氛围
+  - 切换时双向淡入淡出，模式会写入本机设置，下次打开自动恢复
+- **圣诞布置面板**
+  - 「星光粒子」数量 400–6000，实时调节树周围星尘与漂浮星海的密度
+  - 「礼物盒与彩球」数量 0–120 / 0–220，礼盒 A、礼盒 B、彩球可分别取色
+  - 主色 / 点缀色、礼盒 / 彩球颜色会即时影响灯串、彩球、丝带、星尘与界面强调色
+  - 6 套配色主题（经典金 / 玫瑰粉 / 冰晶蓝 / 梦幻紫 / 极光青 / 星河），切换时颜色平滑过渡
+  - 氛围胶囊：飘雪、自动旋转、星光特效
+- **回忆相册**
+  - 支持 JPG / PNG / WEBP，最多 8 张，自动压缩到 720px 长边后保存在本机 IndexedDB（不上传服务器）
+  - 网格缩略图 + `CHRISTMAS 01` 编号，悬停（移动端常驻）可删除，点击可看大图并左右切换
+  - 浏览器禁用 IndexedDB 时自动降级为「本次会话内存相册」，功能不中断
+- **保存此刻**：右上角相机按钮把当前画面导出为 PNG
+- **设置持久化**：模式、数量、自定义颜色、氛围开关、相册照片都会记住
 - **氛围**：飘雪、星尘、流星、地面光晕、暗角与胶片颗粒
-- **实时合成音乐**：WebAudio 八音盒版《Jingle Bells》，可一键开关（无需音频文件）
-- **交互**：拖动旋转（带惯性）、滚轮 / 双指缩放、点击 / 长按让星光绽放、自动旋转
-- **移动端适配**：竖屏构图、面板自适应、支持触摸手势
+- **背景音乐**：Ikson《Christmas》（与参考站点同一首），本地 mp3 循环播放，进入后自动淡入，可一键开关
+- **交互**：拖动旋转（带惯性）、滚轮 / 双指缩放、点击 / 按住让星光绽放
+- **移动端适配**：竖屏构图、全宽面板、相册网格自适应、支持触摸手势
 
 ## 🚀 本地运行
 
@@ -35,35 +54,49 @@ python -m http.server 8080
 | 参数 | 说明 | 示例 |
 | --- | --- | --- |
 | `theme` | 指定配色：`classic` / `rose` / `ice` / `violet` / `aurora` / `galaxy` | `?theme=rose` |
+| `mode` | 展示模式：`tree` / `float` | `?mode=float` |
 | `auto` | 跳过封面自动进入 | `?auto=1` |
+| `panel` | 打开圣诞布置面板 | `?panel=1` |
+| `album` | 打开回忆相册 | `?album=1` |
+| `nofx` | 静态预览模式（关闭动画，便于截图） | `?nofx=1` |
 
-例如：`https://yvanshana645-byte.github.io/-/?theme=rose`
+例如：`https://yvanshana645-byte.github.io/-/?theme=rose&mode=float`
 
 ## 📁 目录结构
 
 ```
 .
-├── index.html        # 页面结构：封面、右上角布置面板、Canvas
-├── css/style.css     # 玻璃拟态 UI、标题流光、响应式
+├── index.html        # 页面结构：封面 / 主视觉 / 顶栏 / 布置面板 / 回忆相册
+├── css/style.css     # 玻璃拟态 + 烫金 UI、双模式控件、响应式
 ├── js/
-│   ├── app.js        # 交互、主题切换、音乐、倒计时、渲染循环
-│   ├── scene.js      # 圣诞树几何、透视投影、粒子与辉光绘制
-│   ├── themes.js     # 6 套配色与平滑插值
-│   └── audio.js      # WebAudio 八音盒编曲
-└── assets/           # 预览图
+│   ├── app.js        # 交互、模式切换、主题与自定义配色、倒计时、渲染循环
+│   ├── scene.js      # 圣诞树与星光粒子场景、透视投影、数量与配色
+│   ├── themes.js     # 6 套配色与自定义颜色叠加
+│   ├── album.js      # 回忆相册（IndexedDB 存储 / 压缩 / 大图查看）
+│   └── audio.js      # 背景音乐播放（Ikson《Christmas》）
+├── assets/           # 预览图与音频
+│   └── audio/christmas-by-ikson.mp3
 ```
 
 ## 🎨 自定义
 
-- 改标题：编辑 `index.html` 中的 `.title-name`（`莉莉丝`）与 `.title-to`
-- 改配色：编辑 `js/themes.js` 里的 `THEMES`
+- 改标题：编辑 `index.html` 中的 `.title-name`（`莉莉丝`）与 `.brand-name`
+- 改配色：编辑 `js/themes.js` 里的 `THEMES`（切换主题会重置自定义颜色）
 - 改树的尺寸：编辑 `js/scene.js` 顶部的 `TREE`（`baseY` / `height` / `radius`）
+- 改数量上限：编辑 `js/scene.js` 的 `COUNT_RANGE` 与 `index.html` 里对应滑杆的 `min` / `max`
+- 改相册张数：编辑 `js/album.js` 顶部的 `MAX_PHOTOS`（默认 8）与 `MAX_SIDE`（压缩长边）
+
+> 相册照片只保存在当前浏览器：清理浏览器站点数据或换设备后不可见。
 
 ## 📦 部署到 GitHub Pages
 
 仓库已配置为 `main` 分支根目录直接发布，推送后稍等片刻即可访问：
 
 <https://yvanshana645-byte.github.io/-/>
+
+## 🎵 音乐
+
+背景音乐：**Ikson – Christmas**（[ikson.com](https://ikson.com)），本地文件 `assets/audio/christmas-by-ikson.mp3`，仅用于个人页面，感谢作者的免费分享。
 
 ---
 

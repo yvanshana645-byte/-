@@ -1,7 +1,8 @@
 /**
- * scene.js — 纯 Canvas 2D 的伪 3D 圣诞树
- *  - 锥形针叶 + 螺旋灯串 + 彩球 + 礼盒 + 顶星 + 飘雪 + 星尘
- *  - 自带透视投影、拖拽旋转、惯性、缩放
+ * scene.js — 纯 Canvas 2D 的伪 3D 圣诞树 + 星光漂浮
+ *  - 圣诞树模式：锥形针叶 + 螺旋灯串 + 糖果丝带 + 彩球 + 礼盒 + 顶星 + 飘雪 + 星尘
+ *  - 星光漂浮模式：3D 粒子星海，随视角旋转与呼吸
+ *  - 自带透视投影、拖拽旋转、惯性、缩放、双模式淡入淡出
  *  - 通过加法混合（lighter）模拟辉光
  */
 
@@ -16,6 +17,19 @@ export const TREE = {
   height: 560,
   radius: 200,
   topY: -285 + 560,
+};
+
+export const DEFAULTS = {
+  mode: 'tree',
+  particles: 3000,
+  gifts: 40,
+  ornaments: 64,
+};
+
+export const COUNT_RANGE = {
+  particles: { min: 400, max: 6000 },
+  gifts: { min: 0, max: 120 },
+  ornaments: { min: 0, max: 220 },
 };
 
 /* 礼盒顶点（单位立方体的 8 个角，bit0 = x+, bit1 = y+, bit2 = z+） */
@@ -74,8 +88,22 @@ export class Scene {
     this.h = 1;
     this.cx = 0;
     this.cy = 0;
+    this.quality = 1;
+
+    /* 展示模式：tree / float */
+    this.mode = DEFAULTS.mode;
+    this.floatT = 0; // 0 = 圣诞树，1 = 星光漂浮
+    this.treeAlpha = 1;
+    this.counts = {
+      particles: DEFAULTS.particles,
+      gifts: DEFAULTS.gifts,
+      ornaments: DEFAULTS.ornaments,
+    };
+    this.particles = [];
+
     this.resize();
     this.build();
+    this.buildParticles();
   }
 
   /* ------------------------------------------------------------ 尺寸 */
@@ -89,10 +117,10 @@ export class Scene {
     this.canvas.height = Math.round(this.h * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.cx = this.w / 2;
-    this.cy = this.h * (this.h > this.w ? 0.5 : 0.535);
+    this.cy = this.h * (this.h > this.w ? 0.52 : 0.535);
     const portrait = this.h > this.w;
     const base = portrait
-      ? Math.min(this.w / 458, this.h / 900)
+      ? Math.min(this.w / 452, this.h / 1010)
       : Math.min(this.w / 1080, this.h / 900);
     this.fit = clamp(base, 0.55, 1.3);
     this.buildStars();
@@ -189,47 +217,40 @@ export class Scene {
       });
     }
 
-    /* --- 彩球 --- */
-    this.ornaments = [];
-    const ornCount = narrow ? 22 : 32;
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < ornCount; i++) {
-      const t = clamp(0.05 + (i / ornCount) * 0.86 + rnd(-0.02, 0.02), 0.03, 0.94);
-      const a = i * golden + rnd(-0.25, 0.25);
-      const R = TREE.radius * Math.pow(1 - t, 1.03) * 1.02;
-      this.ornaments.push({
+    /* --- 糖果丝带（螺旋缠绕，红白相间） --- */
+    this.ribbon = [];
+    const ribN = Math.round(430 * (0.75 + 0.25 * this.quality));
+    const turns = 3.05;
+    for (let i = 0; i <= ribN; i++) {
+      const t = i / ribN;
+      const y = TREE.baseY + 14 + t * (TREE.height - 74);
+      const R = TREE.radius * Math.pow(1 - t, 1.02) * 0.98;
+      const a = t * TAU * turns + 0.4;
+      this.ribbon.push({
         x: Math.cos(a) * R,
-        y: TREE.baseY + t * TREE.height,
+        y,
         z: Math.sin(a) * R,
         t,
-        ci: i % 4,
-        size: rnd(6.5, 11.5) * (1 - t * 0.25),
-        ph: rnd(0, TAU),
+        stripe: Math.floor(i / 8) % 2,
+        width: 6.4 + 4.2 * (1 - t),
       });
     }
 
-    /* --- 礼盒 --- */
-    this.gifts = [];
-    const giftCount = narrow ? 5 : 7;
-    for (let i = 0; i < giftCount; i++) {
-      const a = (i / giftCount) * TAU + rnd(-0.22, 0.22);
-      const dist = rnd(168, 252);
-      const w = rnd(26, 44);
-      const hgt = rnd(22, 36);
-      const d = rnd(24, 38);
-      this.gifts.push({
+    /* --- 地面的光点 --- */
+    this.floorDust = [];
+    const dustN = Math.round(110 * (0.5 + this.quality * 0.5));
+    for (let i = 0; i < dustN; i++) {
+      const a = Math.random() * TAU;
+      const dist = rnd(120, 380);
+      this.floorDust.push({
         x: Math.cos(a) * dist,
-        y: TREE.baseY + hgt / 2 - 12,
         z: Math.sin(a) * dist,
-        w,
-        h: hgt,
-        d,
-        rot: rnd(0, TAU),
+        size: rnd(0.7, 1.9),
         ci: i % 3,
-        t: 0,
+        ph: rnd(0, TAU),
+        sp: rnd(0.5, 1.8),
       });
     }
-    this.gifts.sort((a, b) => a.y - b.y);
 
     /* --- 雪 --- */
     this.snow = [];
@@ -250,6 +271,80 @@ export class Scene {
         ph: rnd(0, TAU),
         sp: rnd(0.1, 0.45),
         ci: i % 4,
+      });
+    }
+
+    this.rebuildDecor();
+  }
+
+  /** 根据面板里的数量重新生成彩球与礼盒 */
+  rebuildDecor() {
+    const ornCount = Math.max(0, Math.round(this.counts.ornaments));
+    const giftCount = Math.max(0, Math.round(this.counts.gifts));
+    const ornScale = clamp(Math.sqrt(64 / Math.max(16, ornCount)), 0.5, 1.25);
+    const giftScale = clamp(Math.sqrt(40 / Math.max(8, giftCount)), 0.52, 1.25);
+
+    /* --- 彩球 --- */
+    this.ornaments = [];
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < ornCount; i++) {
+      const t = clamp(0.04 + (i / ornCount) * 0.9 + rnd(-0.018, 0.018), 0.02, 0.95);
+      const a = i * golden + rnd(-0.22, 0.22);
+      const R = TREE.radius * Math.pow(1 - t, 1.03) * 1.02;
+      this.ornaments.push({
+        x: Math.cos(a) * R,
+        y: TREE.baseY + t * TREE.height,
+        z: Math.sin(a) * R,
+        t,
+        ci: i % 4,
+        size: rnd(6.5, 11.5) * (1 - t * 0.25) * ornScale,
+        ph: rnd(0, TAU),
+      });
+    }
+
+    /* --- 礼盒 --- */
+    this.gifts = [];
+    const rings = giftCount > 46 ? 3 : 2;
+    for (let i = 0; i < giftCount; i++) {
+      const layer = i % rings;
+      const a = (i / Math.max(1, giftCount)) * TAU * (rings > 1 ? 1.7 : 1) + layer * 1.35 + rnd(-0.16, 0.16);
+      const dist = (176 + layer * 58 + rnd(-18, 18)) * (0.92 + giftScale * 0.08);
+      const w = rnd(26, 44) * giftScale;
+      const hgt = rnd(22, 38) * giftScale;
+      const d = rnd(24, 38) * giftScale;
+      this.gifts.push({
+        x: Math.cos(a) * dist,
+        y: TREE.baseY + hgt / 2 - 12,
+        z: Math.sin(a) * dist,
+        w,
+        h: hgt,
+        d,
+        rot: rnd(0, TAU),
+        ci: i % 3,
+        t: 0,
+      });
+    }
+    this.gifts.sort((a, b) => a.y - b.y);
+  }
+
+  /** 星光粒子（漂浮模式主场景 / 树模式的空气星尘） */
+  buildParticles() {
+    const requested = Math.max(0, Math.round(this.counts.particles));
+    const cap = this.w < 760 ? 3600 : 6000;
+    const n = Math.min(requested, cap);
+    this.particles = [];
+    for (let i = 0; i < n; i++) {
+      const warm = Math.random();
+      this.particles.push({
+        a: Math.random() * TAU,
+        rad: 140 + Math.pow(Math.random(), 0.62) * 580,
+        y: rnd(-560, 330),
+        ci: warm < 0.5 ? 0 : warm < 0.74 ? 1 : warm < 0.9 ? 2 : 3,
+        size: Math.random() < 0.12 ? rnd(2.6, 4.6) : rnd(0.9, 2.4),
+        drift: rnd(4, 26),
+        swirl: rnd(-0.045, 0.045),
+        sp: rnd(0.5, 2.2),
+        ph: rnd(0, TAU),
       });
     }
   }
@@ -335,14 +430,29 @@ export class Scene {
     this.palette = pal;
   }
 
+  setCounts(partial) {
+    const before = this.counts;
+    this.counts = { ...before, ...partial };
+    if (partial.gifts !== undefined || partial.ornaments !== undefined) this.rebuildDecor();
+    if (partial.particles !== undefined) this.buildParticles();
+  }
+
   /* ------------------------------------------------------------ 更新 */
 
   update(dt) {
     dt = Math.min(dt, 0.05);
     this.t += dt;
 
+    /* 模式切换淡入淡出 */
+    const target = this.mode === 'float' ? 1 : 0;
+    if (this.floatT !== target) {
+      this.floatT += (target - this.floatT) * Math.min(1, dt * 3.4);
+      if (Math.abs(target - this.floatT) < 0.003) this.floatT = target;
+    }
+    this.treeAlpha = 1 - this.floatT;
+
     const idle = this.t - this.lastInteract > 2.2 && !this.dragging;
-    if (this.autoSpin && idle) this.cam.yaw += dt * 0.12;
+    if (this.autoSpin && idle) this.cam.yaw += dt * (this.mode === 'float' ? 0.05 : 0.12);
 
     if (!this.dragging) {
       this.cam.yaw += this.vyaw * dt * 60;
@@ -356,6 +466,17 @@ export class Scene {
     this.cam.zoom += (this.cam.zoomTarget - this.cam.zoom) * Math.min(1, dt * 7);
     this.reveal += (this.revealTarget - this.reveal) * Math.min(1, dt * 1.6);
     this.bright += (this.brightTarget - this.bright) * Math.min(1, dt * 1.8);
+
+    /* 粒子漂浮 */
+    for (const p of this.particles) {
+      p.y += p.drift * dt;
+      p.a += p.swirl * dt;
+      if (p.y > 350) {
+        p.y = -580;
+        p.a = Math.random() * TAU;
+        p.rad = 140 + Math.pow(Math.random(), 0.62) * 580;
+      }
+    }
 
     if (this.snowOn) {
       for (const f of this.snow) {
@@ -440,8 +561,9 @@ export class Scene {
     const w = this.w;
     const h = this.h;
     const t = this.t;
+    const treeA = this.treeAlpha;
+    const bright = this.bright * treeA;
     const reveal = this.reveal;
-    const bright = this.bright;
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -499,53 +621,66 @@ export class Scene {
     ctx.globalAlpha = 1;
 
     /* 地面光晕 */
-    this.drawGround(pal, bright);
+    if (treeA > 0.01) {
+      this.drawGround(pal, bright);
+      this.drawFloorDust(pal, bright, reveal);
+    }
 
-    /* 树体体积（锥形暗部） */
-    this.drawTreeBody(pal, bright);
-
-    /* 星尘（在树后） */
-    if (this.sparkleOn) this.drawBokeh(pal, bright);
+    /* 星尘（背景柔光） */
+    this.drawBokeh(pal, this.bright * (0.78 + 0.22 * treeA));
 
     /* 雪（树后） */
-    if (this.snowOn) this.drawSnow(pal, false, bright);
+    if (this.snowOn) this.drawSnow(pal, false, this.bright);
 
-    /* 树后彩球 */
-    ctx.globalCompositeOperation = 'source-over';
-    const items = [];
-    for (const o of this.ornaments) {
-      const p = this.project(o.x, o.y, o.z);
-      if (p.z < 0 && o.t <= reveal + 0.05) items.push({ p, kind: 0, o });
-    }
-    for (const g of this.gifts) {
-      const p = this.project(g.x, g.y, g.z);
-      if (p.z < 0) items.push({ p, kind: 1, o: g });
-    }
-    items.sort((a, b) => b.p.z - a.p.z);
-    for (const it of items) this.drawItem(ctx, it, pal, bright);
+    if (treeA > 0.01) {
+      /* 空气里漂浮的星尘 */
+      this.drawDust(pal, this.bright * treeA);
 
-    /* 针叶 */
-    this.drawNeedles(ctx, pal, reveal, bright);
+      /* 树体体积（锥形暗部） */
+      this.drawTreeBody(pal, bright);
 
-    /* 树前彩球 & 礼盒 */
-    ctx.globalCompositeOperation = 'source-over';
-    const front = [];
-    for (const o of this.ornaments) {
-      const p = this.project(o.x, o.y, o.z);
-      if (p.z >= 0 && o.t <= reveal + 0.05) front.push({ p, kind: 0, o });
-    }
-    for (const g of this.gifts) {
-      const p = this.project(g.x, g.y, g.z);
-      if (p.z >= 0) front.push({ p, kind: 1, o: g });
-    }
-    front.sort((a, b) => b.p.z - a.p.z);
-    for (const it of front) this.drawItem(ctx, it, pal, bright);
+      /* 树后的彩球 / 礼盒 / 丝带 */
+      ctx.globalCompositeOperation = 'source-over';
+      const back = [];
+      for (const o of this.ornaments) {
+        const p = this.project(o.x, o.y, o.z);
+        if (p.z < 0 && o.t <= reveal + 0.05) back.push({ p, kind: 0, o });
+      }
+      for (const g of this.gifts) {
+        const p = this.project(g.x, g.y, g.z);
+        if (p.z < 0) back.push({ p, kind: 1, o: g });
+      }
+      back.sort((a, b) => b.p.z - a.p.z);
+      this.drawRibbon(pal, bright, reveal, false);
+      for (const it of back) this.drawItem(ctx, it, pal, bright);
 
-    /* 灯串 + 顶星 */
-    this.drawLights(ctx, pal, reveal, bright);
+      /* 针叶 */
+      this.drawNeedles(ctx, pal, reveal, bright);
+
+      /* 树前的丝带 / 彩球 / 礼盒 */
+      this.drawRibbon(pal, bright, reveal, true);
+      ctx.globalCompositeOperation = 'source-over';
+      const front = [];
+      for (const o of this.ornaments) {
+        const p = this.project(o.x, o.y, o.z);
+        if (p.z >= 0 && o.t <= reveal + 0.05) front.push({ p, kind: 0, o });
+      }
+      for (const g of this.gifts) {
+        const p = this.project(g.x, g.y, g.z);
+        if (p.z >= 0) front.push({ p, kind: 1, o: g });
+      }
+      front.sort((a, b) => b.p.z - a.p.z);
+      for (const it of front) this.drawItem(ctx, it, pal, bright);
+
+      /* 灯串 + 顶星 */
+      this.drawLights(ctx, pal, reveal, bright);
+    }
+
+    /* 星光漂浮 */
+    if (this.floatT > 0.01) this.drawFloat(pal, this.floatT);
 
     /* 雪（树前） */
-    if (this.snowOn) this.drawSnow(pal, true, bright);
+    if (this.snowOn) this.drawSnow(pal, true, this.bright);
 
     /* 点击星光 / 涟漪 */
     this.drawBursts(ctx, pal);
@@ -595,21 +730,35 @@ export class Scene {
   drawGround(pal, bright) {
     const ctx = this.ctx;
     const p = this.project(0, TREE.baseY - 2, 0);
-    const rx = 260 * p.s;
-    const ry = rx * 0.26;
+    const rx = 300 * p.s;
+    const ry = rx * 0.27;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.translate(p.x, p.y);
     ctx.scale(1, ry / rx);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-    g.addColorStop(0, rgba(pal.ground, 0.34 * bright));
-    g.addColorStop(0.4, rgba(pal.ground, 0.12 * bright));
+    g.addColorStop(0, rgba(pal.ground, 0.36 * bright));
+    g.addColorStop(0.4, rgba(pal.ground, 0.13 * bright));
     g.addColorStop(1, rgba(pal.ground, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, TAU);
     ctx.fill();
     ctx.restore();
+  }
+
+  drawFloorDust(pal, bright, reveal) {
+    const ctx = this.ctx;
+    ctx.globalCompositeOperation = 'lighter';
+    const sprites = [this.glow(pal.garland[0]), this.glow(pal.garland[2]), this.glow(pal.orn[1])];
+    for (const d of this.floorDust) {
+      const p = this.project(d.x, TREE.baseY + 3, d.z);
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(this.t * d.sp + d.ph));
+      const size = Math.max(2, d.size * p.s * 9);
+      ctx.globalAlpha = 0.3 * tw * bright * reveal;
+      ctx.drawImage(sprites[d.ci], p.x - size / 2, p.y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
   }
 
   drawNeedles(ctx, pal, reveal, bright) {
@@ -636,6 +785,49 @@ export class Scene {
         }
         ctx.fill();
       }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 糖果丝带：红白相间的四边形带，背/前分两次绘制 */
+  drawRibbon(pal, bright, reveal, front) {
+    const ctx = this.ctx;
+    const rib = this.ribbon;
+    if (!rib || rib.length < 2) return;
+    const pts = new Array(rib.length);
+    for (let i = 0; i < rib.length; i++) {
+      const r = rib[i];
+      pts[i] = this.project(r.x, r.y, r.z);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    for (let stripe = 0; stripe < 2; stripe++) {
+      ctx.beginPath();
+      let any = false;
+      for (let i = 0; i < rib.length - 1; i++) {
+        if (rib[i].stripe !== stripe) continue;
+        if (rib[i].t > reveal) continue;
+        const a = pts[i];
+        const b = pts[i + 1];
+        const inFront = (a.z + b.z) * 0.5 >= 0;
+        if (front !== inFront) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 0.25) continue;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const hw = Math.max(0.8, rib[i].width * ((a.s + b.s) * 0.5) * 0.5);
+        ctx.moveTo(a.x + nx * hw, a.y + ny * hw);
+        ctx.lineTo(b.x + nx * hw, b.y + ny * hw);
+        ctx.lineTo(b.x - nx * hw, b.y - ny * hw);
+        ctx.lineTo(a.x - nx * hw, a.y - ny * hw);
+        ctx.closePath();
+        any = true;
+      }
+      if (!any) continue;
+      ctx.globalAlpha = (front ? 0.92 : 0.66) * bright;
+      ctx.fillStyle = stripe ? rgba(mixColor(pal.ribbon, pal.gift[0], 0.12)) : rgba(pal.gift[0]);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
@@ -704,15 +896,15 @@ export class Scene {
   drawStar(ctx, pal, bright, pop) {
     const p = this.project(0, TREE.topY + 34, 0);
     const s = p.s;
-    const R = 27 * s * (0.9 + 0.1 * Math.sin(this.t * 1.7)) * (0.6 + 0.4 * pop);
+    const R = 30 * s * (0.9 + 0.1 * Math.sin(this.t * 1.7)) * (0.6 + 0.4 * pop);
     const col = pal.star;
 
     /* 光晕 */
-    const glowSize = R * 8;
-    ctx.globalAlpha = 0.85 * bright;
+    const glowSize = R * 6.4;
+    ctx.globalAlpha = 0.62 * bright;
     ctx.drawImage(this.glow(col), p.x - glowSize / 2, p.y - glowSize / 2, glowSize, glowSize);
-    ctx.globalAlpha = 0.5 * bright;
-    const inner = R * 3.2;
+    ctx.globalAlpha = 0.3 * bright;
+    const inner = R * 2.6;
     ctx.drawImage(this.glow(lighten(col, 0.5)), p.x - inner / 2, p.y - inner / 2, inner, inner);
 
     /* 星芒 */
@@ -768,6 +960,7 @@ export class Scene {
     const r = o.size * p.s;
     if (r < 0.4) return;
     const col = pal.orn[o.ci];
+    const fade = this.treeAlpha;
 
     ctx.globalCompositeOperation = 'lighter';
     const halo = r * 3.1;
@@ -784,16 +977,16 @@ export class Scene {
       p.y,
       r * 1.05
     );
-    g.addColorStop(0, rgba(lighten(col, 0.92)));
-    g.addColorStop(0.22, rgba(lighten(col, 0.38)));
-    g.addColorStop(0.62, rgba(col));
-    g.addColorStop(1, rgba(darken(col, 0.55)));
+    g.addColorStop(0, rgba(lighten(col, 0.92), fade));
+    g.addColorStop(0.22, rgba(lighten(col, 0.38), fade));
+    g.addColorStop(0.62, rgba(col, fade));
+    g.addColorStop(1, rgba(darken(col, 0.55), fade));
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, TAU);
     ctx.fill();
 
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.9 * fade;
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.beginPath();
     ctx.arc(p.x - r * 0.34, p.y - r * 0.42, Math.max(0.6, r * 0.16), 0, TAU);
@@ -802,6 +995,7 @@ export class Scene {
   }
 
   drawGift(ctx, gift, pal, bright) {
+    const fade = this.treeAlpha;
     const cos = Math.cos(gift.rot);
     const sin = Math.sin(gift.rot);
     const hx = gift.w / 2;
@@ -812,7 +1006,7 @@ export class Scene {
     const shadow = this.project(gift.x, TREE.baseY + 2, gift.z);
     const sr = gift.w * 0.95 * shadow.s;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.32;
+    ctx.globalAlpha = 0.32 * fade;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
     ctx.beginPath();
     ctx.ellipse(shadow.x, shadow.y, sr, sr * 0.26, 0, 0, TAU);
@@ -841,7 +1035,7 @@ export class Scene {
     const ribbon = pal.ribbon;
 
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = fade;
     for (const f of faces) {
       ctx.beginPath();
       ctx.moveTo(f.pts[0].x, f.pts[0].y);
@@ -880,8 +1074,9 @@ export class Scene {
     for (const f of this.snow) {
       const p = this.project(f.x, f.y, f.z);
       if (front !== p.z >= 0) continue; // 前 / 后景分层绘制
-      const r = Math.max(0.4, f.r * p.s * 1.15);
-      const a = clamp(0.22 + r * 0.22, 0.18, 0.8) * bright;
+      const r = clamp(f.r * p.s * 1.15, 0.4, 2.8);
+      const near = clamp(1.15 - p.s * 0.22, 0.45, 1);
+      const a = clamp(0.2 + r * 0.16, 0.16, 0.66) * near * bright;
       ctx.globalAlpha = a;
       ctx.fillStyle = rgba(col);
       ctx.beginPath();
@@ -904,6 +1099,82 @@ export class Scene {
       const sprite = this.glow(pal.garland[b.ci % pal.garland.length]);
       ctx.drawImage(sprite, p.x - r / 2, p.y - r / 2, r, r);
     }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 树模式下空气中的星尘 */
+  drawDust(pal, bright) {
+    const ctx = this.ctx;
+    if (!this.particles.length) return;
+    ctx.globalCompositeOperation = 'lighter';
+    const sprites = this.particleSprites(pal);
+    const stride = this.particles.length > 2400 ? 3 : 2;
+    for (let i = 0; i < this.particles.length; i += stride) {
+      const pt = this.particles[i];
+      const x = Math.cos(pt.a) * pt.rad;
+      const z = Math.sin(pt.a) * pt.rad;
+      const p = this.project(x, pt.y, z);
+      if (p.x < -40 || p.x > this.w + 40 || p.y < -40 || p.y > this.h + 40) continue;
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(this.t * pt.sp + pt.ph));
+      const size = Math.max(2, pt.size * p.s * 8);
+      ctx.globalAlpha = 0.22 * tw * bright;
+      ctx.drawImage(sprites[pt.ci % sprites.length], p.x - size / 2, p.y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  particleSprites(pal) {
+    return [
+      this.glow(pal.garland[0]),
+      this.glow(pal.garland[2]),
+      this.glow([255, 252, 245]),
+      this.glow(pal.orn[1] || pal.garland[3]),
+    ];
+  }
+
+  /** 星光漂浮模式：3D 星海 */
+  drawFloat(pal, alpha) {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    ctx.globalCompositeOperation = 'lighter';
+
+    const sprites = this.particleSprites(pal);
+
+    /* 中央光核 */
+    const core = this.project(0, 0, 0);
+    const coreSize = Math.max(w, h) * 0.92;
+    ctx.globalAlpha = 0.09 * alpha;
+    ctx.drawImage(
+      this.glow(lighten(pal.garland[2], 0.3)),
+      core.x - coreSize / 2,
+      core.y - coreSize / 2,
+      coreSize,
+      coreSize
+    );
+    ctx.globalAlpha = 0.06 * alpha;
+    ctx.drawImage(
+      this.glow(lighten(pal.garland[0], 0.2)),
+      core.x - coreSize * 0.64,
+      core.y - coreSize * 0.64,
+      coreSize * 1.28,
+      coreSize * 1.28
+    );
+
+    for (let i = 0; i < this.particles.length; i++) {
+      const pt = this.particles[i];
+      const x = Math.cos(pt.a) * pt.rad;
+      const z = Math.sin(pt.a) * pt.rad;
+      const y = pt.y + Math.sin(this.t * 0.55 + pt.ph) * 7;
+      const p = this.project(x, y, z);
+      if (p.x < -50 || p.x > w + 50 || p.y < -50 || p.y > h + 50) continue;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(this.t * pt.sp + pt.ph));
+      const close = clamp(p.s / this.fit, 0.4, 1.5);
+      const size = Math.max(1.6, pt.size * p.s * 4.4);
+      ctx.globalAlpha = Math.min(1, tw * 0.72 * alpha * close);
+      ctx.drawImage(sprites[pt.ci % sprites.length], p.x - size / 2, p.y - size / 2, size, size);
+    }
+
     ctx.globalAlpha = 1;
   }
 
